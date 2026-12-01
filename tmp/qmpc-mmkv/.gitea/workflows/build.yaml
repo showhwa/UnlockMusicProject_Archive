@@ -13,7 +13,7 @@ jobs:
 
       - name: Docker build
         run: |
-          docker build \
+          ./.gitea/scripts/buildx_build.py \
             --build-arg COMMIT="${GITHUB_SHA::7}" \
             --output type=local,dest=dist .
 
@@ -27,3 +27,34 @@ jobs:
         with:
           name: qmpc-mmkv-cli
           path: dist/qmpc-mmkv-cli/
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Docker test
+        run: |
+          ./.gitea/scripts/buildx_build.py \
+            -f Dockerfile.test \
+            --output type=local,dest=dist/test-reports .
+
+      - name: Coverage summary
+        run: |
+          cat dist/test-reports/coverage.txt
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "## Linux Coverage Summary"
+              echo ""
+              echo '```text'
+              cat dist/test-reports/coverage.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload test reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-test-reports
+          path: dist/test-reports/

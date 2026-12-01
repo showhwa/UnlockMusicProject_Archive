@@ -39,90 +39,34 @@ static int test_identify(void) {
   store_identify_field(identify, 27, "WDC WD10EZEX-00BN5A0                   ", 20);
   store_identify_field(identify, 23, "01.01A01", 4);
 
-  c_with(cstr s = qmpc_cstr_from_identify(identify, 10, 19), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "WD-WMC1T042596"); }
-  c_with(cstr s = qmpc_cstr_from_identify(identify, 27, 46), cstr_drop(&s)) {
+  c_with(cstr s = qmpc_cstr_from_identify_str(identify, 10, 19), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "WD-WMC1T042596"); }
+  c_with(cstr s = qmpc_cstr_from_identify_str(identify, 27, 46), cstr_drop(&s)) {
     CHECK_CSTR_EQ(s, "WDC WD10EZEX-00BN5A0");
   }
-  c_with(cstr s = qmpc_cstr_from_identify(identify, 23, 26), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "01.01A01"); }
+  c_with(cstr s = qmpc_cstr_from_identify_str(identify, 23, 26), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "01.01A01"); }
 
   // ConvertToString leaves a lone leading space if the field is all spaces (index > 0).
   char spaces[2] = {' ', ' '};
-  c_with(cstr s = qmpc_cstr_from_identify(spaces, 0, 0), cstr_drop(&s)) {
+  c_with(cstr s = qmpc_cstr_from_identify_str(spaces, 0, 0), cstr_drop(&s)) {
     CHECK(cstr_size(&s) == 1);
     CHECK(cstr_str(&s)[0] == ' ');
   }
 
+  // Word byte-swap hits NUL on p[0] (even index) or p[1] (odd index).
+  char nul_hi[4] = {'B', 'A', 'D', '\0'};
+  c_with(cstr s = qmpc_cstr_from_identify_str(nul_hi, 0, 1), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "AB"); }
+  char nul_first[2] = {'A', '\0'};
+  c_with(cstr s = qmpc_cstr_from_identify_str(nul_first, 0, 0), cstr_drop(&s)) { CHECK_CSTR_EQ(s, ""); }
+  char nul_lo[4] = {'B', 'A', '\0', 'C'};
+  c_with(cstr s = qmpc_cstr_from_identify_str(nul_lo, 0, 1), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "ABC"); }
+
   puts("identify (ConvertToString) vectors passed.");
   return 0;
 }
-
-static int test_flip_and_code(void) {
-  // pos <= 0 → empty (flipAndCodeBytes)
-  c_with(cstr s = qmpc_flip_and_code_bytes("ABC", 0, false), cstr_drop(&s)) { CHECK(cstr_is_empty(&s)); }
-  c_with(cstr s = qmpc_flip_and_code_bytes("ABC", -1, false), cstr_drop(&s)) { CHECK(cstr_is_empty(&s)); }
-
-  // Hex path: "414243" → "ABC"
-  {
-    const char buf[] = "xxxx414243";
-    c_with(cstr s = qmpc_flip_and_code_bytes(buf, 4, false), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "ABC"); }
-  }
-
-  // Hex + flip: "4142" → "AB" → "BA"
-  {
-    const char buf[] = "xxxx4142";
-    c_with(cstr s = qmpc_flip_and_code_bytes(buf, 4, true), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "BA"); }
-  }
-
-  // Space in hex treated as '0': "4 1" → 0x40 ('@')
-  {
-    const char buf[] = "xxxx4 1";
-    c_with(cstr s = qmpc_flip_and_code_bytes(buf, 4, false), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "@"); }
-  }
-
-  // Non-hex printable fallback: "Hello World"
-  {
-    const char buf[] = "xxxxHello World";
-    c_with(cstr s = qmpc_flip_and_code_bytes(buf, 4, false), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "Hello World"); }
-  }
-
-  // Printable + flip + trim (leading/trailing spaces; must not be ambiguous hex).
-  // "  ABCD  " → flip → "  BADC  " → trim → "BADC"
-  {
-    const char buf[] = "xxxx  ABCD  ";
-    c_with(cstr s = qmpc_flip_and_code_bytes(buf, 4, true), cstr_drop(&s)) {
-      CHECK(cstr_size(&s) == 4);
-      CHECK_CSTR_EQ(s, "BADC");
-    }
-  }
-
-  // qmpc_trim_space via flipAndCodeBytes: leading+trailing spaces only
-  {
-    const char buf[] = "xxxx  Hello  ";
-    c_with(cstr s = qmpc_flip_and_code_bytes(buf, 4, false), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "Hello"); }
-  }
-
-  // Non-printable → empty
-  {
-    const char buf[] = {'x', 'x', 'x', 'x', 'A', '\x01', 'B', '\0'};
-    c_with(cstr s = qmpc_flip_and_code_bytes(buf, 4, false), cstr_drop(&s)) { CHECK(cstr_is_empty(&s)); }
-  }
-
-  // Hex with embedded NUL truncates like a C string after decode
-  {
-    const char buf[] = "xxxx410042";
-    c_with(cstr s = qmpc_flip_and_code_bytes(buf, 4, false), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "A"); }
-  }
-
-  puts("flip_and_code (flipAndCodeBytes) vectors passed.");
-  return 0;
-}
-
 int main(int argc, char* argv[]) {
   if (argc == 2 && strcmp(argv[1], "identify") == 0) return test_identify();
-  if (argc == 2 && strcmp(argv[1], "flip_and_code") == 0) return test_flip_and_code();
   CHECK(argc == 1);
   CHECK(test_identify() == 0);
-  CHECK(test_flip_and_code() == 0);
   puts("HDD helper unit tests passed.");
   return 0;
 }

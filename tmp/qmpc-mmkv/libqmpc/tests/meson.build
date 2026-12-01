@@ -31,12 +31,6 @@ test(
     args: ['identify'],
     suite: ['hwid', 'unit'],
 )
-test(
-    'hdd-flip-and-code',
-    hdd_helper_test,
-    args: ['flip_and_code'],
-    suite: ['hwid', 'unit'],
-)
 
 mmkv_test = executable(
     'mmkv-test',
@@ -45,6 +39,19 @@ mmkv_test = executable(
 )
 test('mmkv-varint', mmkv_test, args: ['varint'], suite: ['mmkv', 'unit'])
 test('mmkv-robustness', mmkv_test, args: ['robustness'], suite: ['mmkv', 'unit'])
+
+hdd_read_test = executable(
+    'hdd-read-test',
+    [
+        'hwid/hdd/hdd_read_test.c',
+        'hwid/hdd/hdd1_read_with_admin_test.c',
+        'hwid/hdd/hdd2_read_ide_via_scsi_test.c',
+        'hwid/hdd/hdd3_read_without_admin_test.c',
+        'hwid/hdd/hdd4_read_smart_test.c',
+    ],
+    dependencies: libqmpc_dep,
+)
+test('hdd-read-test', hdd_read_test, suite: ['hwid', 'unit'])
 
 if host_machine.system() == 'windows'
     utils_wstr_test = executable(
