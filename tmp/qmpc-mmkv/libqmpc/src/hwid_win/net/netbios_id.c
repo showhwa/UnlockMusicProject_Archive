@@ -39,8 +39,11 @@ bool qmpc_hwid_net_netbios(cstr* out) {
   DWORD entriesread = 0;
   DWORD totalentries = 0;
 
-  if (NetWkstaTransportEnum(nullptr, 0, (LPBYTE*)&p_transports, MAX_PREFERRED_LENGTH, &entriesread, &totalentries,
-                            nullptr) != NERR_Success) {
+  NET_API_STATUS status = NetWkstaTransportEnum(nullptr, 0, (LPBYTE*)&p_transports, MAX_PREFERRED_LENGTH, &entriesread,
+                                                &totalentries, nullptr);
+  if (status != NERR_Success || p_transports == nullptr) {
+    if (p_transports != nullptr) NetApiBufferFree(p_transports);
+    cstr_clear(out);
     return false;
   }
 
@@ -53,5 +56,6 @@ bool qmpc_hwid_net_netbios(cstr* out) {
     }
   }
   NetApiBufferFree(p_transports);
+  if (!found) cstr_clear(out);
   return found;
 }

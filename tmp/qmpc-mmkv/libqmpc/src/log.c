@@ -48,14 +48,32 @@ qmpc_logger_level_t qmpc_logger_string_to_level(const char* str) {
   return (qmpc_logger_level_t)0;  // invalid level
 }
 
+static bool cstr_vfmt_safe(cstr* out, const char* fmt, va_list args) {
+  va_list args_copy;
+  va_copy(args_copy, args);
+  int msg_len = vsnprintf(NULL, 0, fmt, args_copy);
+  va_end(args_copy);
+  if (msg_len < 0) return false;
+
+  char* msg_buf = cstr_resize(out, (isize_t)msg_len, 0);
+  if (msg_buf == NULL) return false;
+
+  int written = vsnprintf(msg_buf, (size_t)msg_len + 1, fmt, args);
+  if (written < 0) return false;
+  if (written < msg_len) {
+    cstr_resize(out, (isize_t)written, 0);
+  }
+  return true;
+}
+
 void qmpc_logger_default(qmpc_logger_level_t level, const char* fmt, va_list args) {
-  if (qmpc_logger_file == NULL) return;
+  if (qmpc_logger_file == NULL || fmt == NULL) return;
 
   csview newline = csview_from_n("\n", 1);
 
   c_with(cstr prefix = cstr_from_fmt("[%-7s] ", qmpc_logger_level_to_string(level)), cstr_drop(&prefix)) {
     c_with(cstr msg = cstr_init(), cstr_drop(&msg)) {
-      cstr_vfmt(&msg, 0, fmt, args);
+      if (!cstr_vfmt_safe(&msg, fmt, args)) continue;
 
       c_with(cstr buf = cstr_with_capacity(cstr_size(&msg) + 64), cstr_drop(&buf)) {
         csview msg_view = cstr_sv(&msg);
@@ -92,7 +110,7 @@ void qmpc_logger_set_default_file_logger(FILE* file) {
 
 #ifndef QMPC_DISABLE_ALL_LOGGING
 void qmpc_log(qmpc_logger_level_t level, const char* fmt, ...) {
-  if (level < qmpc_logger_filter_level) return;
+  if (level < qmpc_logger_filter_level || !qmpc_logger_fn || !fmt) return;
 
   va_list args;
   va_start(args, fmt);

@@ -13,9 +13,12 @@ size_t qmpc_mmkv_reader__read(qmpc_mmkv_reader_t* self, uint8_t* out, size_t len
 
   while (len && !qmpc_mmkv_reader_eof(self)) {
     // Lazy read: read in next page if needed.
-    if (self->page_offset_ == self->page_len_) {
+    if (self->page_offset_ >= self->page_len_) {
       self->page_offset_ = 0;
       self->page_len_ = self->file_->read_(self->file_->ctx_, self->page_, sizeof(self->page_));
+      if (self->page_len_ > sizeof(self->page_)) {
+        self->page_len_ = sizeof(self->page_);
+      }
 
       // No more data => exit early.
       if (self->page_len_ == 0) break;
@@ -25,6 +28,7 @@ size_t qmpc_mmkv_reader__read(qmpc_mmkv_reader_t* self, uint8_t* out, size_t len
     if (copy_len) {
       if (out) {
         memcpy(out, self->page_ + self->page_offset_, copy_len);
+        out += copy_len;
       }
       self->page_offset_ += copy_len;
       len -= copy_len;
@@ -89,19 +93,19 @@ bool qmpc_mmkv_reader_read_string(qmpc_mmkv_reader_t* self, cstr* out, isize_t m
   } else {
     read_len = QMPC_MIN(str_len, (uint64_t)max_len - (uint64_t)u64_bytes_read);
   }
-  if (read_len > (uint64_t)PTRDIFF_MAX) {
+  if (read_len > (uint64_t)(PTRDIFF_MAX - u64_bytes_read)) {
     return false;
   }
-  if (bytes_read) *bytes_read = u64_bytes_read + (isize_t)read_len;
 
   if (cstr_resize(out, (isize_t)read_len, '\0') == NULL && read_len > 0) {
     cstr_clear(out);
     return false;
   }
-  if (qmpc_mmkv_reader__read(self, (uint8_t*)cstr_data(out), (size_t)read_len) != read_len) {
+  if (read_len > 0 && qmpc_mmkv_reader__read(self, (uint8_t*)cstr_data(out), (size_t)read_len) != read_len) {
     cstr_clear(out);
     return false;
   }
+  if (bytes_read) *bytes_read = u64_bytes_read + (isize_t)read_len;
 
   return true;
 }
@@ -121,7 +125,7 @@ bool qmpc_mmkv_reader_read_optional_string(qmpc_mmkv_reader_t* self, cstr* out) 
   if (!qmpc_mmkv_reader_read_string(self, out, (isize_t)container_len, &bytes_read)) return false;
 
   // Seek until the end of the string.
-  if ((uint64_t)bytes_read > container_len) return false;
+  if (bytes_read < 0 || (uint64_t)bytes_read > container_len) return false;
   uint64_t seek = container_len - (uint64_t)bytes_read;
   return seek == 0 || qmpc_mmkv_reader__seek(self, (size_t)seek) == (size_t)seek;
 }

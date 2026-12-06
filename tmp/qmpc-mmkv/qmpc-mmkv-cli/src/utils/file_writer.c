@@ -13,6 +13,7 @@ bool file_writer_init_from_path(file_writer_t* self, const char* path) {
   if (path == NULL || (path[0] == '-' && path[1] == '\0')) {
     return file_writer_init_from_pipe(self, stdout);
   }
+  memset(self, 0, sizeof(*self));
   self->fp = fopen_u8(path, "wb");
   if (self->fp == NULL) {
     return false;
@@ -23,6 +24,10 @@ bool file_writer_init_from_path(file_writer_t* self, const char* path) {
 }
 
 bool file_writer_init_from_pipe(file_writer_t* self, FILE* fp) {
+  memset(self, 0, sizeof(*self));
+  if (fp == NULL) {
+    return false;
+  }
   self->fp = fp;
   self->is_file = false;
   return true;

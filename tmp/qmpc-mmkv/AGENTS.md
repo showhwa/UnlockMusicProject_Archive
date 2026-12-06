@@ -9,10 +9,12 @@
 | `qmpc-mmkv-gui/` | Win32 GUI; Meson `subdir` only if `host_machine.system()=='windows'` |
 | `subprojects/*.wrap` | STC, tiny-AES-c, md5-c |
 | `toolchains/mingw-w64.ini` | Debian/Arch MinGW cross; override via gitignored `local.ini` |
+| `toolchains/macos-*.ini` | `zig cc` macOS (`arm64` / `x86_64`) cross-files |
 | `Dockerfile` | Debian cross-build → CLI+GUI EXE |
-| `.gitea/workflows/build.yaml` | CI on `ubuntu-latest`: apt+meson test & MinGW cross; artifact = CLI |
+| `Dockerfile.macos` | Debian + `zig cc` cross-build → macOS CLI (`arm64` / `x86_64` / `universal`) |
+| `.gitea/workflows/build.yaml` | CI on `ubuntu-latest`: apt+meson test, MinGW & macOS cross; artifact = CLI |
 
-Platform split: WinAPI in `*_win.c` / `hwid_win/`; else `*_other.c`. HWID real on Windows; Linux stub.
+Platform split: WinAPI in `*_win.c` / `hwid_win/`; macOS in `*_darwin.c` / `hwid_darwin/`; else `*_other.c`. HWID real on Windows; Linux stub.
 
 ## Stack
 
@@ -21,6 +23,7 @@ C23 · Meson ≥1.3 · target Win x64 / MinGW-w64 · `default_library` (default 
 ## Invariants
 
 - Headers: `#pragma once` only (no include-guard macros).
+- macOS-specific filenames (sources, cross-files, build outputs) use codename `darwin`.
 - Text UTF-8; GUI convert to UTF-16 for Win32 `*W`; `.rc` codepage 65001.
 - GUI layout in `qmpc-mmkv-gui/src/app.rc`; IDs in `resource.h`; `app.manifest` Per-Monitor V2 (fallback System DPI).
 - Do not commit build artifacts (`build*`, `dist/`).
@@ -46,4 +49,5 @@ meson setup build-win --cross-file toolchains/mingw-w64.ini -Dwerror=true && mes
 
 # Full artifact export
 docker build --output type=local,dest=dist .
+docker build -f Dockerfile.macos --output type=local,dest=dist/macos .
 ```

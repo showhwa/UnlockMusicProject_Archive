@@ -1,21 +1,33 @@
 cli_sources = [
     'src/main.c',
-    'src/commands/system-id.c',
-    'src/commands/dump.c',
     'src/utils/file_writer.c',
     'src/utils/mmkv_reader_adapter.c',
+    'src/commands/common.c',
 ]
 
 if host_machine.system() == 'windows'
     cli_sources += [
         'src/utils/args_u8_win.c',
         'src/utils/terminal_win.c',
+        'src/commands/win32/system-id.c',
+        'src/commands/win32/dump.c',
     ]
-else
+elif host_machine.system() == 'darwin'
     cli_sources += [
         'src/utils/args_u8_other.c',
         'src/utils/terminal_other.c',
+        'src/commands/darwin/system-id.c',
+        'src/commands/darwin/dump.c',
     ]
+elif host_machine.system() == 'linux'
+    cli_sources += [
+        'src/utils/args_u8_other.c',
+        'src/utils/terminal_other.c',
+        'src/commands/linux/system-id.c',
+        'src/commands/linux/dump.c',
+    ]
+else
+    error('Unsupported platform: ' + host_machine.system())
 endif
 
 cli = executable(

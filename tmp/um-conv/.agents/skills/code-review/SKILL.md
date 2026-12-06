@@ -41,6 +41,7 @@ Every review in `um-conv` must verify these repository invariants:
 - **Decrypt/convert pipeline integrity** (when touching `app/algo/`, `app/probe/`, `app/avconv/`, or `app/service/convert/`):
   - Check `DecryptAlgorithms` registration order for shared-extension precedence, `encryptedPlayerByExt` coverage, CLI `--` separator before input paths, `ctx.Err()` propagation, `os.Stat` output validation, and temp-file cleanup.
   - For parallel conversion sessions, verify workers share the session's `algoRegistry` instance (preserving per-session key loading), output paths are reserved/unreserved under the output-registry lock, and user cancellation only sets a stop flag without cancelling in-flight conversion `ctx`.
+  - For `FormatNone` (unlock-only), verify `writeOutput` never calls `Convert` and never muxes cover/metadata sidecars, and `planOutput` determines the output extension only via `DetectExtension` (`ffmpeg -i`, not `ffprobe`).
 
 ## Severity classification & output format
 

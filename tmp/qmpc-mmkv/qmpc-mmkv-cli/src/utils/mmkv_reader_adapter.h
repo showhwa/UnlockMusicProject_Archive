@@ -42,7 +42,7 @@ static inline bool mmkv_reader_adapter_init(mmkv_reader_adapter_t* self, mmkv_re
       break;
     case MMKV_READER_ADAPTER_TYPE_PLAINTEXT:
       self->pipe = mmkv_reader_adapter_pipe__plaintext;
-      qmpc_mmkv_reader_init(&self->mmkv_reader_, r);
+      if (!qmpc_mmkv_reader_init(&self->mmkv_reader_, r)) return false;
       break;
     default:
       return false;

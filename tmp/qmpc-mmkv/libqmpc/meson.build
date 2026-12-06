@@ -7,8 +7,11 @@ is_windows = host_machine.system() == 'windows'
 
 qmpc_sources = [
     'src/common_function/cf12.c',
+    'src/common_function/ordinal_12.c',
     'src/crypto/aes_cfb_128.c',
+    'src/crypto/caesar.c',
     'src/crypto/crc32.c',
+    'src/darwin/udid.c',
     'src/hwid/hdd/hdd_helper.c',
     'src/hwid/hdd/flip_and_code_bytes.c',
     'src/hwid_win/hdd/hdd1_read_with_admin.c',
@@ -16,8 +19,11 @@ qmpc_sources = [
     'src/hwid_win/hdd/hdd3_read_without_admin.c',
     'src/hwid_win/hdd/hdd4_read_smart.c',
     'src/mmkv/cipher.c',
+    'src/mmkv/file.c',
+    'src/mmkv/metadata.c',
+    'src/mmkv/dynamic.c',
     'src/mmkv/reader.c',
-    'src/common_function/ordinal_12.c',
+    'src/utils/fs/fs_common.c',
     'src/log.c',
 ]
 
@@ -48,7 +54,7 @@ else
         'src/common_function/ordinal_12_other.c',
         'src/common_function/qmpc_fn12_other.c',
         'src/hwid/hwid_other.c',
-        'src/utils/fs/fs_other.c',
+        'src/utils/fs/fs_nix.c',
         'src/utils/mmap/mmap_other.c',
     ]
 endif

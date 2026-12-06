@@ -1,6 +1,7 @@
 package convert
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -835,5 +836,122 @@ func TestRetryFailedFilesAfterWriteOutputFailureResetsStatusAndSupportsCancel(t 
 	run3 := waitForQueue(t, s)
 	if run3.Job.Status != JobStatusDone || run3.Job.Total != 1 || run3.Files[1].Status != FileStatusSkipped || run3.Files[1].Error != "" {
 		t.Fatalf("unexpected final retry result: %+v", run3)
+	}
+}
+
+func TestRunQueueFormatNoneDetectFailureContinuesBatch(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is required for FormatNone detection failure test")
+	}
+
+	dir := t.TempDir()
+	srcDir := filepath.Join(dir, "src")
+	outDir := filepath.Join(dir, "out")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	bad := filepath.Join(srcDir, "corrupt.wav")
+	if err := os.WriteFile(bad, []byte("not a valid wav header"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	good := filepath.Join(srcDir, "valid.wav")
+	goodBytes := generateTestWAV(t, ffmpeg, good, "anullsrc")
+
+	settings := settingstore.Default()
+	settings.EnableParallel = false
+	settings.OutputFormat = string(protocol.FormatNone)
+	settings.OutputTarget = protocol.OutputTargetCustom
+	settings.OutputDir = outDir
+	settings.FFmpeg.Path = ffmpeg
+	settings.TempDir = filepath.Join(dir, "temp")
+
+	s := newQueueTestServiceWithSettings(t, settings)
+	s.ingestEntries([]FileEntry{fileEntryFromPath(bad), fileEntryFromPath(good)})
+
+	if err := s.StartConvert("", ""); err != nil {
+		t.Fatal(err)
+	}
+	state := waitForQueue(t, s)
+	if state.Job.Status != JobStatusDone {
+		t.Fatalf("job status = %q, want %q: %+v", state.Job.Status, JobStatusDone, state.Job)
+	}
+
+	if state.Files[0].Status != FileStatusFailed || !strings.Contains(state.Files[0].Error, "检测格式失败") || state.Files[0].OutputPath != "" {
+		t.Fatalf("unexpected file[0] state: %+v", state.Files[0])
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "corrupt.wav")); !os.IsNotExist(err) {
+		t.Fatalf("expected no output for failed file, stat err = %v", err)
+	}
+
+	wantGoodOut := filepath.Join(outDir, "valid.wav")
+	if state.Files[1].Status != FileStatusSuccess || state.Files[1].OutputPath != wantGoodOut || state.Files[1].Error != "" {
+		t.Fatalf("unexpected file[1] state: %+v", state.Files[1])
+	}
+	gotGoodBytes, err := os.ReadFile(wantGoodOut)
+	if err != nil {
+		t.Fatalf("ReadFile(%s): %v", wantGoodOut, err)
+	}
+	if !bytes.Equal(gotGoodBytes, goodBytes) {
+		t.Fatalf("valid output bytes differ from source")
+	}
+}
+
+func TestRunQueueFormatNoneOverwriteSessionConflict(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is required for FormatNone overwrite conflict test")
+	}
+
+	dir := t.TempDir()
+	outDir := filepath.Join(dir, "out")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	firstSrc := filepath.Join(dir, "a", "song.wav")
+	secondSrc := filepath.Join(dir, "b", "song.wav")
+	firstBytes := generateTestWAV(t, ffmpeg, firstSrc, "anullsrc=r=44100")
+	_ = generateTestWAV(t, ffmpeg, secondSrc, "sine=frequency=440:sample_rate=44100")
+
+	targetOut := filepath.Join(outDir, "song.wav")
+	if err := os.WriteFile(targetOut, []byte("pre-existing-file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	settings := settingstore.Default()
+	settings.EnableParallel = false
+	settings.OutputFormat = string(protocol.FormatNone)
+	settings.OutputTarget = protocol.OutputTargetCustom
+	settings.OutputDir = outDir
+	settings.ExistingOutputMode = protocol.ExistingOutputOverwrite
+	settings.FFmpeg.Path = ffmpeg
+	settings.TempDir = filepath.Join(dir, "temp")
+
+	s := newQueueTestServiceWithSettings(t, settings)
+	s.ingestEntries([]FileEntry{fileEntryFromPath(firstSrc), fileEntryFromPath(secondSrc)})
+
+	if err := s.StartConvert("", ""); err != nil {
+		t.Fatal(err)
+	}
+	state := waitForQueue(t, s)
+	if state.Job.Status != JobStatusDone {
+		t.Fatalf("job status = %q, want %q: %+v", state.Job.Status, JobStatusDone, state.Job)
+	}
+
+	if state.Files[0].Status != FileStatusSuccess || state.Files[0].OutputPath != targetOut || state.Files[0].Error != "" {
+		t.Fatalf("unexpected file[0] state: %+v", state.Files[0])
+	}
+	if state.Files[1].Status != FileStatusFailed || !strings.Contains(state.Files[1].Error, "输出文件已被本会话中的其他任务写入") || state.Files[1].OutputPath != "" {
+		t.Fatalf("unexpected file[1] state: %+v", state.Files[1])
+	}
+
+	gotBytes, err := os.ReadFile(targetOut)
+	if err != nil {
+		t.Fatalf("ReadFile(%s): %v", targetOut, err)
+	}
+	if !bytes.Equal(gotBytes, firstBytes) {
+		t.Fatalf("overwritten output must belong to first task and remain intact")
 	}
 }

@@ -1,9 +1,12 @@
 #include <libqmpc/common_function/cf12.h>
 #include <libqmpc/common_function/ordinal_12.h>
 #include <libqmpc/log.h>
+#include <libqmpc/mmkv/dynamic.h>
 #include <libqmpc/mmkv/reader.h>
 
+#include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CHECK(expr)                                                    \
@@ -94,6 +97,50 @@ static int test_varint(void) {
     CHECK(!qmpc_mmkv_reader__read_u64(&r, &val, -1, NULL));
   }
 
+  // Test multi-page string read (> 4096 bytes) to verify output pointer advancement across pages
+  {
+    const size_t payload_len = 9000;
+    uint8_t* data = (uint8_t*)malloc(2 + payload_len);
+    CHECK(data != NULL);
+    // varint(9000): 9000 = 0x2328 -> (0x28 | 0x80), 0x46
+    data[0] = (uint8_t)((payload_len & 0x7Fu) | 0x80u);
+    data[1] = (uint8_t)(payload_len >> 7);
+    for (size_t i = 0; i < payload_len; ++i) {
+      data[2 + i] = (uint8_t)('A' + (i % 26));
+    }
+
+    mem_stream_t stream = {.buf = data, .len = 2 + payload_len};
+    qmpc_mmkv_reader_source_t src = {.ctx_ = &stream, .read_ = mem_read, .eof_ = mem_eof};
+    qmpc_mmkv_reader_t r;
+    CHECK(qmpc_mmkv_reader_init(&r, &src));
+
+    c_with(cstr out = cstr_init(), cstr_drop(&out)) {
+      isize_t bytes_read = 0;
+      CHECK(qmpc_mmkv_reader_read_string(&r, &out, -1, &bytes_read));
+      CHECK(bytes_read == (isize_t)(2 + payload_len));
+      CHECK(cstr_size(&out) == (isize_t)payload_len);
+      CHECK(memcmp(cstr_str(&out), data + 2, payload_len) == 0);
+      CHECK(qmpc_mmkv_reader_eof(&r));
+    }
+    free(data);
+  }
+
+  // Test oversized string length (PTRDIFF_MAX) fails cleanly without signed overflow
+  {
+    // Encode 9-byte varint >= PTRDIFF_MAX on 64-bit: 0xFF x 8 + 0x7F = 2^63 - 1
+    uint8_t data[9] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F};
+    mem_stream_t stream = {.buf = data, .len = sizeof(data)};
+    qmpc_mmkv_reader_source_t src = {.ctx_ = &stream, .read_ = mem_read, .eof_ = mem_eof};
+    qmpc_mmkv_reader_t r;
+    CHECK(qmpc_mmkv_reader_init(&r, &src));
+
+    c_with(cstr out = cstr_init(), cstr_drop(&out)) {
+      isize_t bytes_read = 123;
+      CHECK(!qmpc_mmkv_reader_read_string(&r, &out, -1, &bytes_read));
+      CHECK(bytes_read == 123);
+    }
+  }
+
   puts("MMKV Varint unit tests passed.");
   return 0;
 }
@@ -124,8 +171,30 @@ static int test_robustness(void) {
     qmpc_mmkv_system_id_to_key(&key, NULL);
     CHECK(cstr_is_empty(&key));
 
+    qmpc_mmkv_system_id_to_key(&key, "");
+    CHECK(cstr_is_empty(&key));
+
+    qmpc_mmkv_system_id_to_key(&key, "short");
+    CHECK(cstr_size(&key) == 5);
+    CHECK(strcmp(cstr_str(&key), "short") == 0);
+
     qmpc_mmkv_system_id_to_key(&key, "0123456789abcdef0123456789abcdef");
     CHECK(cstr_size(&key) == 16);
+    CHECK(strcmp(cstr_str(&key), "0123456789abcdef") == 0);
+  }
+
+  // Test appdata helper NULL safety
+  c_with(cstr path = qmpc_get_appdata_file_path(NULL), cstr_drop(&path)) { CHECK(cstr_is_empty(&path)); }
+
+  // Test dynamic reader drop safety after failed init (zeroed vtable) and non-NUL-terminated csview path
+  {
+    const char non_nul_buf[] = {'n', 'o', 'n', '_', 'e', 'x', 'i', 's', 't', 'X'};
+    csview non_nul_path = csview_from_n(non_nul_buf, sizeof(non_nul_buf) - 1);
+    c_with(qmpc_mmkv_reader_dynamic_t dyn = {0}, qmpc_mmkv_reader_dynamic_drop(&dyn)) {
+      CHECK(!qmpc_mmkv_reader_dynamic_init_from_file(&dyn, non_nul_path, csview_init()));
+      CHECK(qmpc_mmkv_reader_dynamic_eof(&dyn));
+      CHECK(qmpc_mmkv_reader_dynamic_size(&dyn) == 0);
+    }
   }
 
   puts("Robustness unit tests passed.");

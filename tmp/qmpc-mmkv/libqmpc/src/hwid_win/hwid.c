@@ -2,8 +2,8 @@
 #include <libqmpc/hwid/hdd.h>
 #include <libqmpc/log.h>
 #include <libqmpc/utils/common.h>
+#include <libqmpc/utils/hex.h>
 
-#include "hwid/hex_helper.h"
 #include "hwid_win/internal.h"
 #include "hwid_win/net/internal.h"
 
@@ -54,6 +54,7 @@ cstr qmpc_hwid_disk(void) {
         qmpc_hwid_hdd_id_deinit(&hdd_id);
         return hwid;
       }
+      qmpc_hwid_hdd_id_reset(&hdd_id);
     }
   }
   qmpc_hwid_hdd_id_deinit(&hdd_id);
@@ -103,6 +104,6 @@ cstr qmpc_hwid_system_id(void) {
   digest->data3 = qmpc_htobe16(digest->data3);
 
   cstr hwid_hex = cstr_init();
-  qmpc_hwid_to_hex_upper(&hwid_hex, ctx_md5.digest, sizeof(ctx_md5.digest));
+  qmpc_hex_from_data_upper(&hwid_hex, ctx_md5.digest, sizeof(ctx_md5.digest));
   return hwid_hex;
 }

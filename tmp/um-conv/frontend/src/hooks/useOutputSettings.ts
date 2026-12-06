@@ -1,6 +1,6 @@
 import { useSelectableProfiles, useSetting } from '@/hooks/useConvertStore';
 import { useOptimisticSetting } from '@/hooks/useOptimisticSetting';
-import { OutputTarget } from '~protocol';
+import { Format, OutputTarget } from '~protocol';
 
 /** Output-related optimistic settings shared by the quick panel and the settings page. */
 export function useOutputSettings() {
@@ -41,6 +41,7 @@ export function useOutputSettings() {
     outputTarget,
     outputDir,
     isLossless: Boolean(selectedProfile?.isLossless),
+    isPassthrough: selectedProfile?.format === Format.FormatNone,
     toSource: outputTarget.value === OutputTarget.OutputTargetSource,
   };
 }

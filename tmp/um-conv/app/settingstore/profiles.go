@@ -8,4 +8,5 @@ var outputProfiles = []protocol.OutputProfile{
 	{ID: "ogg", Name: "OGG", Description: "新兴开放格式，同码率下细节更多", IsLossless: false, Format: protocol.FormatOGG},
 	{ID: "flac", Name: "FLAC", Description: "无损音频格式，无损压缩", IsLossless: true, Format: protocol.FormatFLAC},
 	{ID: "wav", Name: "WAV", Description: "无损音频格式，无压缩，文件大", IsLossless: true, Format: protocol.FormatWAV},
+	{ID: "none", Name: "只解锁", Description: "不进行格式转换，原汁原味", IsLossless: false, Format: protocol.FormatNone},
 }

@@ -1,6 +1,9 @@
 package convert
 
 import (
+	"bytes"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -241,4 +244,136 @@ func TestInputFilterIncludesEncryptedFormats(t *testing.T) {
 			t.Fatalf("glob missing %s: %s", part, glob)
 		}
 	}
+}
+
+type failingMidCopyReader struct {
+	prefix []byte
+	offset int
+	err    error
+}
+
+func (r *failingMidCopyReader) Read(p []byte) (int, error) {
+	if r.offset < len(r.prefix) {
+		n := copy(p, r.prefix[r.offset:])
+		r.offset += n
+		return n, nil
+	}
+	return 0, r.err
+}
+
+func assertNoCopyTempFiles(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir(%s): %v", dir, err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".um-conv-copy-") {
+			t.Fatalf("unexpected leftover temp file: %s", entry.Name())
+		}
+	}
+}
+
+func TestCopyFile_NewDestination(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.flac")
+	dest := filepath.Join(dir, "nested", "dest.flac")
+	want := []byte("audio-payload-12345")
+	if err := os.WriteFile(src, want, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := copyFile(src, dest); err != nil {
+		t.Fatalf("copyFile: %v", err)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("ReadFile(%s): %v", dest, err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("dest bytes = %q, want %q", got, want)
+	}
+	assertNoCopyTempFiles(t, filepath.Dir(dest))
+}
+
+func TestCopyFile_ReplacesExistingDestination(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.mp3")
+	dest := filepath.Join(dir, "dest.mp3")
+	if err := os.WriteFile(src, []byte("new-content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dest, []byte("old-content-longer"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := copyFile(src, dest); err != nil {
+		t.Fatalf("copyFile: %v", err)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("ReadFile(%s): %v", dest, err)
+	}
+	if string(got) != "new-content" {
+		t.Fatalf("dest = %q, want %q", got, "new-content")
+	}
+	assertNoCopyTempFiles(t, dir)
+}
+
+func TestCopyReaderToFile_MidCopyFailurePreservesExistingDest(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "dest.flac")
+	original := []byte("existing-intact-content")
+	if err := os.WriteFile(dest, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	readErr := errors.New("simulated read error")
+	r := io.Reader(&failingMidCopyReader{
+		prefix: []byte("partial-new-bytes"),
+		err:    readErr,
+	})
+	err := copyReaderToFile(r, dest)
+	if !errors.Is(err, readErr) {
+		t.Fatalf("copyReaderToFile error = %v, want %v", err, readErr)
+	}
+
+	got, readDestErr := os.ReadFile(dest)
+	if readDestErr != nil {
+		t.Fatalf("ReadFile(%s): %v", dest, readDestErr)
+	}
+	if !bytes.Equal(got, original) {
+		t.Fatalf("dest modified after failed copy: got %q, want %q", got, original)
+	}
+	assertNoCopyTempFiles(t, dir)
+}
+
+func TestCopyFile_MissingSourceDoesNotCreateOrCorruptDest(t *testing.T) {
+	dir := t.TempDir()
+	missingSrc := filepath.Join(dir, "missing.mp3")
+
+	newDest := filepath.Join(dir, "new.mp3")
+	if err := copyFile(missingSrc, newDest); err == nil {
+		t.Fatal("expected error for missing source")
+	}
+	if _, err := os.Stat(newDest); !os.IsNotExist(err) {
+		t.Fatalf("newDest should not exist, stat err = %v", err)
+	}
+
+	existingDest := filepath.Join(dir, "existing.mp3")
+	want := []byte("keep-me")
+	if err := os.WriteFile(existingDest, want, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(missingSrc, existingDest); err == nil {
+		t.Fatal("expected error for missing source with existing dest")
+	}
+	got, err := os.ReadFile(existingDest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("existingDest corrupted: got %q, want %q", got, want)
+	}
+	assertNoCopyTempFiles(t, dir)
 }

@@ -16,7 +16,7 @@
 #endif
 
 static void usage(const char* program) {
-  fprintf(stderr, "usage: %s [options]\n", program);
+  fprintf(stderr, "usage: %s [options]\n", program ? program : "qmpc-mmkv-cli");
   fputs(
       "\n"
       "options:\n"
@@ -105,7 +105,7 @@ static int main_u8(int argc, char* argv[]) {
         }
         break;
       case 'F':
-        if (*opt.arg == '\0') {
+        if (*opt.arg != '\0') {
           args.filter = opt.arg;
         }
         break;
@@ -157,9 +157,11 @@ int main(int argc, char* argv[]) {
 
   int rc = 0;
 #if defined(_WIN32)
+  rc = 1;
   c_with(vec_cstr argv_vec = qmpc_argv_u8(argc, argv), vec_cstr_drop(&argv_vec)) {
     const isize_t count = vec_cstr_size(&argv_vec);
-    c_with(char** argv_u8 = malloc((count + 1) * sizeof(char*)), argv_u8, free(argv_u8)) {
+    if (count <= 0) continue;
+    c_with(char** argv_u8 = malloc((size_t)(count + 1) * sizeof(char*)), argv_u8, free(argv_u8)) {
       char** p = argv_u8;
       for (c_each(i, vec_cstr, argv_vec)) *p++ = cstr_data(i.ref);
       *p = NULL;

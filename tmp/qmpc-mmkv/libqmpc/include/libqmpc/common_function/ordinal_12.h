@@ -33,6 +33,10 @@ QMPC_API cstr qmpc_get_appdata_dir(void);
  */
 static inline cstr qmpc_get_appdata_file_path(const char* filename) {
   cstr path = qmpc_get_appdata_dir();
+  if (filename == NULL || cstr_is_empty(&path)) {
+    cstr_clear(&path);
+    return path;
+  }
   cstr_append(&path, filename);
   return path;
 }

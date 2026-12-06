@@ -28,6 +28,30 @@ jobs:
           name: qmpc-mmkv-cli
           path: dist/qmpc-mmkv-cli/
 
+  build-macos:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Docker build (macOS)
+        run: |
+          ./.gitea/scripts/buildx_build.py \
+            -f Dockerfile.macos \
+            --build-arg COMMIT="${GITHUB_SHA::7}" \
+            --output type=local,dest=dist/macos .
+
+      - name: Package macOS CLI
+        run: |
+          mkdir -p dist/qmpc-mmkv-cli-darwin
+          cp dist/macos/qmpc-mmkv-cli-darwin-* LICENSE.txt credits.txt dist/qmpc-mmkv-cli-darwin/
+
+      - name: Upload macOS CLI artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: qmpc-mmkv-cli-darwin
+          path: dist/qmpc-mmkv-cli-darwin/
+
   test:
     runs-on: ubuntu-latest
     steps:

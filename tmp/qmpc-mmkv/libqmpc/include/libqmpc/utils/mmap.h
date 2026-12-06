@@ -2,6 +2,8 @@
 
 #include <libqmpc/export.h>
 
+#include <stc/csview.h>
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -17,9 +19,16 @@ typedef struct {
   void* os_file_;    /* HANDLE */
   void* os_mapping_; /* HANDLE */
 #else
-  int os_file_; /* fd; -1 if none */
+  bool has_os_file_;
+  int os_file_; /* valid when has_os_file_ is true */
 #endif
 } qmpc_mmap_t;
+
+/**
+ * Map `path` read-only into `self`.
+ * @return true on success; on failure `self` is left dropped/zeroed.
+ */
+QMPC_API bool qmpc_mmap_init_sv(qmpc_mmap_t* self, csview path);
 
 /**
  * Map `path` read-only into `self`.

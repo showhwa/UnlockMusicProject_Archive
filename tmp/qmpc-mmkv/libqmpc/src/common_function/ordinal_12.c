@@ -5,6 +5,7 @@
 #include <stc/cstr.h>
 
 void qmpc_mmkv_system_id_to_name(cstr* out, const char* system_id) {
+  if (out == NULL) return;
   cstr_clear(out);
   if (system_id == NULL) return;
 
@@ -30,10 +31,15 @@ void qmpc_mmkv_system_id_to_name(cstr* out, const char* system_id) {
 }
 
 void qmpc_mmkv_system_id_to_key(cstr* out, const char* system_id) {
+  if (out == NULL) return;
   if (system_id == NULL) {
     cstr_clear(out);
     return;
   }
-  // take first 16 characters
-  cstr_assign_n(out, system_id, 16);
+  // take up to first 16 characters without reading past NUL
+  size_t len = 0;
+  while (len < 16 && system_id[len] != '\0') {
+    ++len;
+  }
+  cstr_assign_n(out, system_id, (isize_t)len);
 }

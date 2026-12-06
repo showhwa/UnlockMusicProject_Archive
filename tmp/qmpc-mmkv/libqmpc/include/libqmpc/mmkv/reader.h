@@ -38,7 +38,7 @@ QMPC_API bool qmpc_mmkv_reader_init(qmpc_mmkv_reader_t* self, qmpc_mmkv_reader_s
  * @return True if the reader is at the end of the file, false otherwise.
  */
 static inline bool qmpc_mmkv_reader_eof(qmpc_mmkv_reader_t* self) {
-  return self->page_len_ == self->page_offset_ && self->file_->eof_(self->file_->ctx_);
+  return self->page_offset_ >= self->page_len_ && self->file_->eof_(self->file_->ctx_);
 }
 /**
  * Drops the reader.

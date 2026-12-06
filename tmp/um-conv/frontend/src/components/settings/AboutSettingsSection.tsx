@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Badge, Body1, Caption1, Tooltip, makeStyles, tokens } from '@fluentui/react-components';
 import { ExternalLink } from '@/components/ExternalLink';
-import { useSelectableProfiles } from '@/hooks/useConvertStore';
+import { useProfiles } from '@/hooks/useConvertStore';
 import appIcon from '../../../../app/assets/icon.svg';
-import { AppInfo, type AppInfo as AppInfoType } from '~protocol';
+import { AppInfo, Format, type AppInfo as AppInfoType } from '~protocol';
 import { AppInfoService } from '~service/appinfo';
 import { SettingsSection } from './SettingsSection';
 
@@ -75,7 +75,11 @@ const useStyles = makeStyles({
 export function AboutSettingsSection() {
   const styles = useStyles();
   const [info, setInfo] = useState<AppInfoType>(() => new AppInfo());
-  const outputFormats = useSelectableProfiles();
+  const profiles = useProfiles();
+  const outputFormats = useMemo(
+    () => profiles.filter((profile) => profile.format !== Format.FormatNone),
+    [profiles],
+  );
 
   useEffect(() => {
     let active = true;

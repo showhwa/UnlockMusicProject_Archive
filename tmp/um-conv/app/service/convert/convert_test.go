@@ -1,6 +1,7 @@
 package convert
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -256,4 +257,176 @@ func waitForQueue(t *testing.T, s *ConvertService) AppSnapshot {
 	}
 	t.Fatal("conversion queue did not finish")
 	return AppSnapshot{}
+}
+
+func generateTestWAV(t *testing.T, ffmpeg, dest, filter string) []byte {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if filter == "" {
+		filter = "anullsrc"
+	}
+	if output, err := exec.Command(ffmpeg, "-f", "lavfi", "-i", filter, "-t", "0.1", dest).CombinedOutput(); err != nil {
+		t.Fatalf("generate WAV fixture %s: %v\n%s", dest, err, output)
+	}
+	data, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("read WAV fixture %s: %v", dest, err)
+	}
+	return data
+}
+
+func TestConvertOne_FormatNoneSkipsSidecarsAndCleansTempFiles(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is required for FormatNone sidecar test")
+	}
+
+	dir := t.TempDir()
+	src := writePlaceholderExecutable(t, dir, "song.ncm")
+	outDir := filepath.Join(dir, "out")
+	tempDir := filepath.Join(dir, "temp")
+	if err := os.MkdirAll(tempDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	fixtureAudio := filepath.Join(dir, "fixture.wav")
+	wantAudio := generateTestWAV(t, ffmpeg, fixtureAudio, "anullsrc")
+
+	var decAudio, decCover, decMeta string
+	algo := &stubQueueAlgo{
+		exts: []string{".ncm"},
+		decrypt: func(_, dest string, _ *protocol.Settings) (protocol.DecryptResult, error) {
+			decAudio = dest + ".audio"
+			decCover = dest + ".cover"
+			decMeta = dest + ".meta"
+			if err := os.WriteFile(decAudio, wantAudio, 0o644); err != nil {
+				return protocol.DecryptResult{}, err
+			}
+			if err := os.WriteFile(decCover, []byte("COVER_SIDECAR_MARKER"), 0o644); err != nil {
+				return protocol.DecryptResult{}, err
+			}
+			if err := os.WriteFile(decMeta, []byte("METADATA_SIDECAR_MARKER"), 0o644); err != nil {
+				return protocol.DecryptResult{}, err
+			}
+			return protocol.DecryptResult{
+				AudioPath:    decAudio,
+				CoverPath:    decCover,
+				MetadataPath: decMeta,
+			}, nil
+		},
+	}
+
+	settings := settingstore.Default()
+	settings.OutputFormat = string(protocol.FormatNone)
+	settings.OutputTarget = protocol.OutputTargetCustom
+	settings.OutputDir = outDir
+	settings.FFmpeg.Path = ffmpeg
+
+	s := &ConvertService{store: settingstore.New(settings, filepath.Join(dir, "settings.toml"))}
+	entry := &FileEntry{Path: src}
+	result, err := s.convertOne(
+		context.Background(),
+		avconv.NewFFmpeg(&settings),
+		entry,
+		algo,
+		settings,
+		&protocol.OutputProfile{ID: "none", Format: protocol.FormatNone},
+		tempDir,
+		0,
+		newOutputRegistry(),
+		[]*FileEntry{entry},
+	)
+	if err != nil {
+		t.Fatalf("convertOne: %v", err)
+	}
+	wantOut := filepath.Join(outDir, "song.wav")
+	if result.status != FileStatusSuccess || result.outputPath != wantOut {
+		t.Fatalf("unexpected result: %+v, want success at %q", result, wantOut)
+	}
+
+	gotBytes, err := os.ReadFile(result.outputPath)
+	if err != nil {
+		t.Fatalf("ReadFile(%s): %v", result.outputPath, err)
+	}
+	if !bytes.Equal(gotBytes, wantAudio) {
+		t.Fatalf("output bytes differ from decrypted AudioPath (len got=%d want=%d)", len(gotBytes), len(wantAudio))
+	}
+	if bytes.Contains(gotBytes, []byte("COVER_SIDECAR_MARKER")) || bytes.Contains(gotBytes, []byte("METADATA_SIDECAR_MARKER")) {
+		t.Fatal("output must not contain cover or metadata sidecar bytes")
+	}
+
+	for _, tmp := range []string{decAudio, decCover, decMeta} {
+		if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+			t.Fatalf("temp file %q was not cleaned up (stat err=%v)", tmp, err)
+		}
+	}
+}
+
+func TestConvertOne_FormatNonePlainCopyAndDeleteSource(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg is required for FormatNone plain copy test")
+	}
+
+	for _, tc := range []struct {
+		name         string
+		deleteSource bool
+	}{
+		{name: "deletes source when enabled", deleteSource: true},
+		{name: "keeps source when disabled", deleteSource: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			src := filepath.Join(dir, "src", "track.wav")
+			outDir := filepath.Join(dir, "out")
+			wantBytes := generateTestWAV(t, ffmpeg, src, "anullsrc")
+
+			settings := settingstore.Default()
+			settings.OutputFormat = string(protocol.FormatNone)
+			settings.OutputTarget = protocol.OutputTargetCustom
+			settings.OutputDir = outDir
+			settings.DeleteSourceAfterConvert = tc.deleteSource
+			settings.FFmpeg.Path = ffmpeg
+
+			s := &ConvertService{store: settingstore.New(settings, filepath.Join(dir, "settings.toml"))}
+			entry := &FileEntry{Path: src}
+			result, err := s.convertOne(
+				context.Background(),
+				avconv.NewFFmpeg(&settings),
+				entry,
+				nil,
+				settings,
+				&protocol.OutputProfile{ID: "none", Format: protocol.FormatNone},
+				filepath.Join(dir, "temp"),
+				0,
+				newOutputRegistry(),
+				[]*FileEntry{entry},
+			)
+			if err != nil {
+				t.Fatalf("convertOne: %v", err)
+			}
+			wantOut := filepath.Join(outDir, "track.wav")
+			if result.status != FileStatusSuccess || result.outputPath != wantOut {
+				t.Fatalf("unexpected result: %+v, want success at %q", result, wantOut)
+			}
+
+			gotBytes, err := os.ReadFile(result.outputPath)
+			if err != nil {
+				t.Fatalf("ReadFile(%s): %v", result.outputPath, err)
+			}
+			if !bytes.Equal(gotBytes, wantBytes) {
+				t.Fatalf("copied bytes differ from source")
+			}
+
+			_, srcErr := os.Stat(src)
+			if tc.deleteSource && !os.IsNotExist(srcErr) {
+				t.Fatalf("expected source %q to be deleted, stat err = %v", src, srcErr)
+			}
+			if !tc.deleteSource && srcErr != nil {
+				t.Fatalf("expected source %q to remain, stat err = %v", src, srcErr)
+			}
+		})
+	}
 }

@@ -60,6 +60,10 @@ static bool qmpc_fn12_find_module(const QMPC_PROC_MODULE_OBJECT me32, void* user
   qmpc_fn12_metadata_t* meta = user_data;
   qmpc_log_trace("qmpc_fn12_find_module enter (pid=%d, module=%s)", (int)me32->th32ProcessID, me32->szModule);
   if (_stricmp(me32->szModule, "CommonFunction.dll") == 0) {
+    if (me32->modBaseSize < sizeof(IMAGE_DOS_HEADER)) {
+      qmpc_log_warning("CommonFunction.dll size too small (0x%08x)", (unsigned)me32->modBaseSize);
+      return false;
+    }
     qmpc_log_trace("found CommonFunction.dll, attempt to copy...");
     c_with(HANDLE process = OpenProcess(QMPC_FN12_PROCESS_PERMISSION, FALSE, me32->th32ProcessID), process,
            CloseHandle(process)) {
@@ -127,6 +131,7 @@ bool qmpc_fn12_init(qmpc_fn12_t* self) {
 }
 
 void qmpc_fn12_drop(qmpc_fn12_t* self) {
+  if (!self) return;
   if (self->module) free(self->module);
   if (self->process) CloseHandle(self->process);
   memset(self, 0, sizeof(*self));
@@ -144,12 +149,19 @@ static bool qmpc_fn12_find_ord_12(const void* address, [[maybe_unused]] const ch
 }
 
 bool qmpc_fn12_call(qmpc_fn12_t* self, char* mmkv_name, char* mmkv_key) {
+  if (!self->module || !self->process) return false;
   qmpc_log_trace("qmpc_fn12_call: enter");
 
   qmpc_fn12_find_ord_12_data_t fn12_search = {};
-  qmpc_proc_enum_pe_exports(self->module, qmpc_fn12_find_ord_12, &fn12_search);
+  qmpc_proc_enum_pe_exports(self->module, self->module_size, qmpc_fn12_find_ord_12, &fn12_search);
   if (!fn12_search.fn12) {
     qmpc_log_error("could not find ordinal 12");
+    return false;
+  }
+
+  if ((uintptr_t)fn12_search.fn12 < (uintptr_t)self->module ||
+      (uintptr_t)fn12_search.fn12 - (uintptr_t)self->module >= self->module_size) {
+    qmpc_log_error("ordinal 12 export address out of module bounds");
     return false;
   }
 
@@ -157,6 +169,9 @@ bool qmpc_fn12_call(qmpc_fn12_t* self, char* mmkv_name, char* mmkv_key) {
   qmpc_fn12_caller_params_t params = {};
   // Target is 32-bit target, truncate address to 32-bit is ok.
   params.fn12_addr = ((uint32_t)(uintptr_t)self->module_addr) + (uint32_t)fn12_delta;
+
+  static_assert(sizeof(qmpc_fn12) <= sizeof(((qmpc_fn12_payload_t*)0)->code_),
+                "qmpc_fn12 shellcode exceeds payload code buffer");
 
   bool ok = false;
   c_with(void* p = VirtualAllocEx(self->process, NULL, sizeof(qmpc_fn12_payload_t), MEM_COMMIT, PAGE_EXECUTE_READWRITE),
@@ -179,9 +194,12 @@ bool qmpc_fn12_call(qmpc_fn12_t* self, char* mmkv_name, char* mmkv_key) {
     c_with(HANDLE thread = CreateRemoteThread(self->process, NULL, QMPC_FN12_PAGE_SIZE,
                                               QMPC_IGNORE_PTR_CONVERT((LPTHREAD_START_ROUTINE)code_addr), p, 0, NULL),
            thread, CloseHandle(thread)) {
-      if (WaitForSingleObject(thread, QMPC_FN12_RPC_TIMEOUT) == WAIT_TIMEOUT) {
-        qmpc_log_error("WaitForSingleObject failed (error=0x%08lx)", GetLastError());
-        TerminateThread(thread, 1);
+      DWORD wait_rc = WaitForSingleObject(thread, QMPC_FN12_RPC_TIMEOUT);
+      if (wait_rc != WAIT_OBJECT_0) {
+        qmpc_log_error("WaitForSingleObject failed (rc=0x%08lx, error=0x%08lx)", wait_rc, GetLastError());
+        if (wait_rc == WAIT_TIMEOUT) {
+          TerminateThread(thread, 1);
+        }
         continue;
       }
       DWORD exit_code = 0;

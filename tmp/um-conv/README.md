@@ -14,7 +14,7 @@
   - QQ 音乐：`.mflac`、`.mgg`、`.mmp4`（含常见变体后缀）
   - 酷狗：`.kgm`、`.vpr`、`.kgg`、`.kgma`
   - 酷我：`.kwm`（以及部分加密 `.flac`）
-- 输出格式：`MP3`、`M4A`、`OGG`、`FLAC`、`WAV`
+- 输出格式：`MP3`、`M4A`、`OGG`、`FLAC`、`WAV`、只解锁（不转码，保留原格式）；选择「只解锁」时仅解密或复制而不重新编码，通过 `ffmpeg` 自动识别输出扩展名，且不额外写入封面或元数据标签
 
 ## 项目截图
 
@@ -26,7 +26,7 @@
 
 在可执行程序目录下建立 `bin` 目录并将二进制文件放入即可。程序会优先使用该目录下的可执行文件，其次回退到系统 `$PATH` 中的可执行文件。
 
-- `ffmpeg`：用于音频转码与媒体信息读取。推荐下载 [Jellyfin 编译的 ffmpeg 副本](https://github.com/jellyfin/jellyfin-ffmpeg/releases/latest)。
+- `ffmpeg`：用于音频转码、媒体信息读取以及「只解锁」模式下的格式识别。推荐下载 [Jellyfin 编译的 ffmpeg 副本](https://github.com/jellyfin/jellyfin-ffmpeg/releases/latest)。
 - `um_cli_rs`：解密加密音乐文件时必需，可从 [lib_um_crypto_rust 发布页](https://git.um-react.app/um/lib_um_crypto_rust/releases/) 获取。
 - `qmpc-mmkv-cli`：Windows 下部分 QQ 音乐文件需要从本机客户端提取密钥时使用，可从 [qmpc-mmkv 发布页](https://git.um-react.app/um/qmpc-mmkv/releases) 获取。
 - `adb`：从已 root 的 Android 设备上读取密钥时使用（默认关闭）。可从 [Android Platform Tools](https://developer.android.com/studio/releases/platform-tools#downloads) 获取。项目不提供 root 教程；root 有风险，操作需谨慎。

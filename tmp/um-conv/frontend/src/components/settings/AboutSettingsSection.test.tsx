@@ -29,7 +29,7 @@ vi.mock('~service/appinfo', () => ({
 it('lists backend-provided input and output formats', async () => {
   const profiles = [
     new OutputProfile({ id: 'flac', name: 'FLAC', format: Format.FormatFLAC }),
-    new OutputProfile({ id: 'none', name: '不转换', format: Format.FormatNone }),
+    new OutputProfile({ id: 'none', name: '只解锁', format: Format.FormatNone }),
   ];
   const store = createConvertStore({
     ...ConvertService,
@@ -60,5 +60,5 @@ it('lists backend-provided input and output formats', async () => {
   await waitFor(() => expect(tooltip?.className).not.toBe(hiddenClassName));
 
   await waitFor(() => expect(within(outputFormats).getByText('FLAC')).toBeTruthy());
-  expect(within(outputFormats).queryByText('不转换')).toBeNull();
+  expect(within(outputFormats).queryByText('只解锁')).toBeNull();
 });

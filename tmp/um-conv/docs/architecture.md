@@ -66,6 +66,7 @@ um-conv/
 
 - Go 端拥有所有持久化设置、输出预设列表以及转换队列/任务状态的权威定义：
   - [`app/settingstore/store.go`](../app/settingstore/store.go) 持有 `Settings` 与单调递增的 `revision`，支持全量校验保存（`Save`）与 RFC 7396 JSON Merge Patch 局部更新（`PatchState`），并在提交成功后触发变更信号。
+  - [`app/settingstore/profiles.go`](../app/settingstore/profiles.go) 定义权威输出预设列表 `outputProfiles`，末尾为只解锁预设（`id: "none"`，显示名「只解锁」，`FormatNone`，`IsLossless: false`）。
   - [`app/service/convert/service.go`](../app/service/convert/service.go) 持有文件队列与 `JobState`，当文件列表、任务进度变更或收到 `Store.Changes()` 通知时，通过 Wails 事件 `convert:state` 向前端广播完整 `AppSnapshot`。
 - `AppSnapshot` 同时携带任务会话的 `revision` 与设置的 `settingsRevision`，前端据此丢弃过期或乱序到达的快照、事件与异步响应；乐观更新在收到后端确认或失败结果后与权威状态对齐。
 
@@ -89,4 +90,4 @@ um-conv/
    - `qmc`：`PCv1`/`QTag` 使用内嵌 ekey；`MusicEx` 优先内嵌 ekey，否则调用 `qmpc-mmkv-cli`；`STag` 在开启 `allow_adb_keys` 时经 `app/adb` 与 `app/utils/adbkeys` 拉取 Android `player_process_db` 并由 [`app/algo/qmc/qmcdb.go`](../app/algo/qmc/qmcdb.go) 用 SQLite 读取。
    - `kgm`：v2/v3 直接解密；v5 先经 [`app/algo/kgm/keys.go`](../app/algo/kgm/keys.go) 调用 `um_cli_rs` 探测/解密本地 `KGMusicV3.db` 并用 SQLite 查询，缺失且开启 `allow_adb_keys` 时回退至 [`app/algo/kgm/adb.go`](../app/algo/kgm/adb.go) 通过 ADB 读取酷狗 MMKV 密钥并用 `go-mmkv` 解析。
    - `kwm`：通过 `um_cli_rs kuwo -I` 探测版本（含伪装 `.flac`）；v1 直接解密，v2 在开启 `allow_adb_keys` 时经 [`app/algo/kwm/adb.go`](../app/algo/kwm/adb.go) 通过 ADB 读取酷我 MMKV 密钥（剥离 `sec_ekey#` 前缀，按 `<resourceId>-<formatName>` 查找）。
-4. **转码与输出**：[`app/avconv/encode.go`](../app/avconv/encode.go) 根据 `OutputProfile`、音质与编码器设置执行转码（使用 `-progress pipe:1` 上报实时进度，并在转码时混入 NCM 等提取的封面与元信息）。输出路径通过 [`app/service/convert/output_registry.go`](../app/service/convert/output_registry.go) 的会话输出登记表加锁预约，避免并发写入冲突：若目标路径已被本会话其他任务占用，`skip` 模式直接跳过，`rename` 模式顺延编号重命名，`overwrite` 模式报错并拒绝覆盖本会话已写文件。单文件结束后自动清理临时文件，并按设置处理源文件删除。Windows 上 [`HideConsoleWindow`](../app/utils/hide_console_windows.go) 同时为子进程设置 `IDLE_PRIORITY_CLASS`。
+4. **转码与输出**：当 `OutputProfile.Format == FormatNone`（即「只解锁」）时，[`app/service/convert/pipeline.go`](../app/service/convert/pipeline.go) 中的 `planOutput` 调用 [`DetectExtension`](../app/avconv/detect.go)（通过 `ffmpeg -i`，而非 `ffprobe`）自动识别输出扩展名（若格式识别失败，仅标记该文件失败，队列中其余文件继续处理），`writeOutput` 直接调用 `copyFile` 复制音频而不调用 `Convert`，因此解密阶段提取的封面与元信息 sidecar 不会混入输出文件；其他格式则由 [`app/avconv/encode.go`](../app/avconv/encode.go) 根据 `OutputProfile`、音质与编码器设置执行转码（使用 `-progress pipe:1` 上报实时进度，并在转码时混入 NCM 等提取的封面与元信息）。输出路径通过 [`app/service/convert/output_registry.go`](../app/service/convert/output_registry.go) 的会话输出登记表加锁预约，避免并发写入冲突：若目标路径已被本会话其他任务占用，`skip` 模式直接跳过，`rename` 模式顺延编号重命名，`overwrite` 模式报错并拒绝覆盖本会话已写文件。单文件结束后自动清理临时文件，并按设置处理源文件删除。Windows 上 [`HideConsoleWindow`](../app/utils/hide_console_windows.go) 同时为子进程设置 `IDLE_PRIORITY_CLASS`。

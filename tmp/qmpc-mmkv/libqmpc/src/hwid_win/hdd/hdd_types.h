@@ -132,6 +132,7 @@ typedef struct {
 typedef union {
   qmpc_hdd_send_cmd_in_params_t in;
   qmpc_hdd_send_cmd_out_params_t out;
+  qmpc_hdd_send_cmd_out_identify_t out_identify;
   uint8_t padding[0x221];
 } qmpc_hdd_smart_params_io_t;
 

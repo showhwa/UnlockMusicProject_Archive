@@ -24,30 +24,41 @@ func (a *QMPCAlgo) musicExEkey(settings *protocol.Settings, mediaFilename string
 	if settings == nil {
 		return "", errMissingSettings
 	}
-	mmkvPath, err := probe.ResolveExecutable(settings.Binaries.QmpcMmkvCli, "qmpc-mmkv-cli")
+	keys, err := a.loadMusicExEkeys(settings, retries)
 	if err != nil {
-		return "", fmt.Errorf("MusicEx 文件未内嵌 ekey，且无法使用 qmpc-mmkv-cli 查询密钥: %w", err)
+		return "", err
 	}
-	return a.getMusicExEkey(mmkvPath, mediaFilename, retries)
+	if ekey, exists := keys[mediaFilename]; exists {
+		return ekey, nil
+	}
+	return "", fmt.Errorf("umc_rs: ekey not found for media filename: %s", mediaFilename)
 }
 
-func (a *QMPCAlgo) getMusicExEkey(mmkvPath, mediaFilename string, retries int) (string, error) {
+func (a *QMPCAlgo) loadMusicExEkeys(settings *protocol.Settings, retries int) (map[string]string, error) {
 	a.ekeyMu.Lock()
 	defer a.ekeyMu.Unlock()
 	if err := a.ctx.Err(); err != nil {
-		return "", err
+		return nil, err
+	}
+	if a.mmkvLoaded {
+		return a.mmkvKeys, a.mmkvErr
+	}
+	mmkvPath, err := probe.ResolveExecutable(settings.Binaries.QmpcMmkvCli, "qmpc-mmkv-cli")
+	if err != nil {
+		a.mmkvErr = fmt.Errorf("MusicEx 文件未内嵌 ekey，且无法使用 qmpc-mmkv-cli 查询密钥: %w", err)
+		a.mmkvLoaded = true
+		return nil, a.mmkvErr
 	}
 	for {
-		result, err := a.run(a.ctx, mmkvPath, []string{"-o", "-", "-f", "plaintext", "-F", mediaFilename})
+		result, err := a.run(a.ctx, mmkvPath, []string{"-o", "-", "-f", "plaintext"})
 		if ctxErr := a.ctx.Err(); ctxErr != nil {
-			return "", ctxErr
+			return nil, ctxErr
 		}
 		if !result.Failed(err) {
-			keys := result.ExtractLinePairObject()
-			if ekey, exists := keys[mediaFilename]; exists {
-				return ekey, nil
-			}
-			return "", fmt.Errorf("umc_rs: ekey not found for media filename: %s", mediaFilename)
+			a.mmkvKeys = result.ExtractLinePairObject()
+			a.mmkvErr = nil
+			a.mmkvLoaded = true
+			return a.mmkvKeys, nil
 		}
 		if result.ExitCode == 5 && retries > 0 {
 			// CRC read error, read-on-write? retry.
@@ -55,7 +66,9 @@ func (a *QMPCAlgo) getMusicExEkey(mmkvPath, mediaFilename string, retries int) (
 			continue
 		}
 		slog.Error("qmpc-mmkv-cli failed", "exit", result.ExitCode, "stdout", result.Stdout, "stderr", result.Stderr, "err", err)
-		return "", result.Error("umc_rs: failed to call qmpc-mmkv-cli", err)
+		a.mmkvErr = result.Error("umc_rs: failed to call qmpc-mmkv-cli", err)
+		a.mmkvLoaded = true
+		return nil, a.mmkvErr
 	}
 }
 

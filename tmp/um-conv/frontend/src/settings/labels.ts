@@ -43,6 +43,8 @@ export const AUDIO_QUALITY_FIELD_HINT = '码率越高，文件越大。同编码
 
 export const AUDIO_QUALITY_FIELD_HINT_LOSSLESS = '无损编码时，音频质量参数不生效。';
 
+export const AUDIO_QUALITY_FIELD_HINT_NONE = '只解锁时不进行转码，音质设置不生效。';
+
 export const AAC_ENCODERS = [
   {
     value: AACEncoder.AACEncoderAuto,

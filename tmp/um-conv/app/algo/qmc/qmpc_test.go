@@ -131,16 +131,24 @@ func TestMusicExEkeyUsesInjectedRunner(t *testing.T) {
 		if program != mmkv {
 			t.Fatalf("program = %q, want %q", program, mmkv)
 		}
+		wantArgs := []string{"-o", "-", "-f", "plaintext"}
+		if !reflect.DeepEqual(args, wantArgs) {
+			t.Fatalf("args = %q, want %q", args, wantArgs)
+		}
 		calls++
 		if calls == 1 {
 			return cmd.CallResult{ExitCode: 5}, nil
 		}
-		return cmd.CallResult{Stdout: "media.mflac\nsecret\n"}, nil
+		return cmd.CallResult{Stdout: "media.mflac\nsecret\nother.mflac\nsecret2\n"}, nil
 	}
 
 	got, err := algo.GetMusicExEkeyByMediaFilename("media.mflac", 1)
 	if err != nil || got != "secret" || calls != 2 {
 		t.Fatalf("ekey = %q, %v after %d calls", got, err, calls)
+	}
+	got2, err := algo.GetMusicExEkeyByMediaFilename("other.mflac", 1)
+	if err != nil || got2 != "secret2" || calls != 2 {
+		t.Fatalf("cached ekey = %q, %v after %d calls", got2, err, calls)
 	}
 }
 

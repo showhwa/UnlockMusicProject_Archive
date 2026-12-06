@@ -3,40 +3,25 @@
 #include "libqmpc/crypto/crc32.h"
 #include "libqmpc/log.h"
 #include "libqmpc/utils/common.h"
-#include "libqmpc/utils/fs.h"
+#include "libqmpc/mmkv/metadata.h"
 #include "libqmpc/utils/mmap.h"
 
-#include <stc/cstr.h>
 #include <string.h>
-
-static inline bool load_mmkv_metadata(qmpc_mmkv_crc_hdr_t* hdr, csview file_path) {
-  bool ok = false;
-  c_with(cstr metadata_path = cstr_from_sv(file_path), cstr_drop(&metadata_path)) {
-    cstr_append_n(&metadata_path, ".crc", 4);
-    FILE* fp = fopen_u8_sv(cstr_sv(&metadata_path), "rb");
-    if (fp != NULL) {
-      ok = fread(hdr, sizeof(*hdr), 1, fp) == 1;
-      if (!ok) {
-        qmpc_log_verbose("load_mmkv_metadata: fread(%s) failed", cstr_str(&metadata_path));
-      }
-      fclose(fp);
-    } else {
-      qmpc_log_verbose("load_mmkv_metadata: fopen(%s) failed", cstr_str(&metadata_path));
-    }
-  }
-  return ok;
-}
 
 bool qmpc_mmkv_cipher_reader_init_from_path(qmpc_mmkv_cipher_reader_t* self, csview file_path, csview key) {
   memset(self, 0, sizeof(*self));
 
-  if (key.size != 16) {
+  if (!key.buf || key.size != 16) {
     qmpc_log_error("qmpc_mmkv_cipher_reader: key must be 16 bytes (got %d)", (int)key.size);
+    return false;
+  }
+  if (!file_path.buf || file_path.size == 0) {
+    qmpc_log_error("qmpc_mmkv_cipher_reader: empty file_path");
     return false;
   }
 
   qmpc_mmkv_crc_hdr_t hdr;
-  if (!load_mmkv_metadata(&hdr, file_path)) {
+  if (!qmpc_mmkv_load_metadata(&hdr, file_path)) {
     qmpc_log_error("qmpc_mmkv_cipher_reader: init metadata failed (file=%.*s)", (int)file_path.size, file_path.buf);
     return false;
   }
@@ -52,32 +37,25 @@ bool qmpc_mmkv_cipher_reader_init_from_path(qmpc_mmkv_cipher_reader_t* self, csv
   self->mmkv_len_ = (size_t)hdr.real_size + sizeof(uint32_t);
   qmpc_aes_128_cfb_init(&self->aes_, (const uint8_t*)key.buf, hdr.iv);
 
-  bool ok = false;
-  c_with(cstr path = cstr_from_sv(file_path), cstr_drop(&path)) {
-    if (qmpc_mmap_init(&self->map_, cstr_str(&path))) {
-      self->mmkv_len_ = QMPC_MIN(self->mmkv_len_, self->map_.size);
-      self->mmkv_view_ = self->map_.data;
-      ok = true;
-    } else {
-      qmpc_log_error("qmpc_mmkv_cipher_reader: init mmap failed (file=%s)", cstr_str(&path));
-    }
-  }
-
-  if (!ok) {
+  if (!qmpc_mmap_init_sv(&self->map_, file_path)) {
     qmpc_mmkv_cipher_reader_drop(self);
+    qmpc_log_error("qmpc_mmkv_cipher_reader: init mmap failed (file=%.*s)", (int)file_path.size, file_path.buf);
+    return false;
   }
-
-  return ok;
+  self->mmkv_view_ = self->map_.data;
+  self->mmkv_len_ = QMPC_MIN(self->mmkv_len_, self->map_.size);
+  return true;
 }
 
 void qmpc_mmkv_cipher_reader_drop(qmpc_mmkv_cipher_reader_t* self) {
+  if (self == NULL) return;
   qmpc_mmap_drop(&self->map_);
   qmpc_aes_128_cfb_drop(&self->aes_);
   memset(self, 0, sizeof(*self));
 }
 
 size_t qmpc_mmkv_cipher_reader_read(qmpc_mmkv_cipher_reader_t* self, uint8_t* buffer, size_t len) {
-  if (self->mmkv_view_ == NULL) return 0;
+  if (self->mmkv_view_ == NULL || buffer == NULL || len == 0) return 0;
 
   if (self->offset_ >= self->mmkv_len_) return 0;  // avoid size_t underflow on truncated files
   len = QMPC_MIN(len, self->mmkv_len_ - self->offset_);

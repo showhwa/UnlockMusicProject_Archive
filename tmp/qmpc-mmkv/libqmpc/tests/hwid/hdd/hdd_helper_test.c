@@ -60,6 +60,10 @@ static int test_identify(void) {
   char nul_lo[4] = {'B', 'A', '\0', 'C'};
   c_with(cstr s = qmpc_cstr_from_identify_str(nul_lo, 0, 1), cstr_drop(&s)) { CHECK_CSTR_EQ(s, "ABC"); }
 
+  // Invalid / reversed word bounds should produce an empty string without OOB.
+  c_with(cstr s = qmpc_cstr_from_identify_str(identify, 5, 2), cstr_drop(&s)) { CHECK_CSTR_EQ(s, ""); }
+  c_with(cstr s = qmpc_cstr_from_identify_str(nullptr, 0, 1), cstr_drop(&s)) { CHECK_CSTR_EQ(s, ""); }
+
   puts("identify (ConvertToString) vectors passed.");
   return 0;
 }

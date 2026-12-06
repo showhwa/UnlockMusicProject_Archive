@@ -1,5 +1,7 @@
 #include <libqmpc/crypto/aes_cfb_128.h>
+#include <libqmpc/crypto/caesar.h>
 #include <libqmpc/crypto/crc32.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -83,6 +85,19 @@ static int test_hashes(void) {
   CHECK(qmpc_hash_crc32(binary, 64, 0) == UINT32_C(0x100ece8c));
   CHECK(qmpc_hash_crc32(binary, 65, 0) == UINT32_C(0x40c06fd8));
   CHECK(qmpc_hash_crc32(binary, 1024, 0) == UINT32_C(0xb70b4c26));
+
+  /* Caesar cipher: positive, negative, large, and NULL safety. */
+  char buf[] = "09AZaz-";
+  caesar(buf, strlen(buf), 1);
+  CHECK(strcmp(buf, "10BAba-") == 0);
+  caesar(buf, strlen(buf), -1);
+  CHECK(strcmp(buf, "09AZaz-") == 0);
+  caesar(buf, strlen(buf), -29);
+  CHECK(strcmp(buf, "10XWxw-") == 0);
+  caesar(buf, strlen(buf), INT_MAX);
+  CHECK(strlen(buf) == 7);
+  caesar(NULL, 10, 3);
+
   puts("CRC32 vectors passed.");
   return 0;
 }

@@ -1,11 +1,11 @@
 package convert
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"git.um-react.app/um/um-conv/app/protocol"
@@ -157,18 +157,56 @@ func copyFile(src, dest string) error {
 		return err
 	}
 	defer in.Close()
+	return copyReaderToFile(in, dest)
+}
 
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+func copyReaderToFile(r io.Reader, dest string) error {
+	dir := filepath.Dir(dest)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	tmp, err := os.CreateTemp(dir, ".um-conv-copy-*")
 	if err != nil {
 		return err
 	}
-	_, copyErr := io.Copy(out, in)
-	if err := errors.Join(copyErr, out.Close()); err != nil {
-		_ = os.Remove(dest)
+	tmpPath := tmp.Name()
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if _, err := io.Copy(tmp, r); err != nil {
+		_ = tmp.Close()
 		return err
 	}
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	// Close before renaming so Windows does not reject rename on an open handle.
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+
+	if err := os.Rename(tmpPath, dest); err != nil {
+		if runtime.GOOS == "windows" {
+			// On Windows, os.Rename may fail when dest exists; remove dest and retry.
+			// If Remove succeeds and the retry Rename still fails, the old file cannot be preserved.
+			if _, statErr := os.Stat(dest); statErr == nil {
+				if removeErr := os.Remove(dest); removeErr == nil {
+					if retryErr := os.Rename(tmpPath, dest); retryErr == nil {
+						committed = true
+						return nil
+					} else {
+						return retryErr
+					}
+				}
+			}
+		}
+		return err
+	}
+	committed = true
 	return nil
 }

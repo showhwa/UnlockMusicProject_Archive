@@ -1,10 +1,10 @@
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { Events } from '@wailsio/runtime';
 import type { AppSnapshot, FileEntry, JobState } from '~service/convert';
 import { AppSnapshot as AppSnapshotModel } from '~service/convert';
 import { ConvertState } from '~events';
-import { Format, type OutputProfile, type Settings } from '~protocol';
+import { type OutputProfile, type Settings } from '~protocol';
 import type { ConvertState as StoreState, ConvertStore } from '@/lib/convertStore';
 import { getProbeSnapshot, type ExecutableProbeSnapshot } from '@/lib/probeCache';
 import { useFileDropRouter } from '@/hooks/useFileDropRouter';
@@ -66,13 +66,9 @@ export function useProfiles(): OutputProfile[] {
   return useConvertSelector((state) => state.profiles);
 }
 
-/** Profiles the user can pick as an output format (excludes the "none" passthrough profile). */
+/** Profiles available in the output format dropdown (includes「只解锁」). */
 export function useSelectableProfiles(): OutputProfile[] {
-  const profiles = useProfiles();
-  return useMemo(
-    () => profiles.filter((profile) => profile.format !== Format.FormatNone),
-    [profiles],
-  );
+  return useProfiles();
 }
 
 export function useJob(): JobState {

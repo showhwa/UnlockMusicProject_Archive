@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,18 +39,18 @@ func TestGetMusicExEkeySerializesConcurrentCalls(t *testing.T) {
 		Binaries: protocol.BinariesSettings{QmpcMmkvCli: mmkv},
 	})
 
-	var inFlight, maxInFlight atomic.Int32
+	var inFlight, maxInFlight, runCalls atomic.Int32
 	firstEntered := make(chan struct{})
 	releaseFirst := make(chan struct{})
 	var firstOnce sync.Once
 
-	var mu sync.Mutex
-	attempts := make(map[string]int)
-	var callOrder []string
-
 	algo.run = func(_ context.Context, program string, args []string) (cmd.CallResult, error) {
 		if program != mmkv {
 			return cmd.CallResult{}, fmt.Errorf("unexpected program %q, want %q", program, mmkv)
+		}
+		wantArgs := []string{"-o", "-", "-f", "plaintext"}
+		if !reflect.DeepEqual(args, wantArgs) {
+			return cmd.CallResult{}, fmt.Errorf("args = %q, want %q", args, wantArgs)
 		}
 		cur := inFlight.Add(1)
 		for {
@@ -60,24 +61,16 @@ func TestGetMusicExEkeySerializesConcurrentCalls(t *testing.T) {
 		}
 		defer inFlight.Add(-1)
 
-		filename := args[len(args)-1]
-		mu.Lock()
-		attempts[filename]++
-		attempt := attempts[filename]
-		callOrder = append(callOrder, filename)
-		mu.Unlock()
-
-		if filename == "a.mflac" && attempt == 1 {
+		attempt := runCalls.Add(1)
+		if attempt == 1 {
 			firstOnce.Do(func() { close(firstEntered) })
 			<-releaseFirst
 			return cmd.CallResult{ExitCode: 5}, nil
 		}
-		if filename == "b.mflac" && attempt == 1 {
-			time.Sleep(10 * time.Millisecond)
-			return cmd.CallResult{ExitCode: 5}, nil
-		}
 		time.Sleep(10 * time.Millisecond)
-		return cmd.CallResult{Stdout: filename + "\nekey-" + filename + "\n"}, nil
+		return cmd.CallResult{
+			Stdout: "a.mflac\nekey-a.mflac\nb.mflac\nekey-b.mflac\nc.mflac\nekey-c.mflac\n",
+		}, nil
 	}
 
 	type result struct {
@@ -122,6 +115,9 @@ func TestGetMusicExEkeySerializesConcurrentCalls(t *testing.T) {
 	if got := maxInFlight.Load(); got != 1 {
 		t.Fatalf("max in-flight calls = %d, want 1", got)
 	}
+	if got := runCalls.Load(); got != 2 {
+		t.Fatalf("runCalls = %d, want 2 (initial exit-5 + 1 retry)", got)
+	}
 	for i, f := range files {
 		if results[i].err != nil {
 			t.Fatalf("%s error = %v", f.name, results[i].err)
@@ -132,24 +128,56 @@ func TestGetMusicExEkeySerializesConcurrentCalls(t *testing.T) {
 		}
 	}
 
-	// Verify retries stayed contiguous under ekeyMu without interleaving other callers.
-	mu.Lock()
-	defer mu.Unlock()
-	if len(callOrder) != 5 {
-		t.Fatalf("callOrder = %v, want 5 total calls", callOrder)
+	if _, err := algo.GetMusicExEkeyByMediaFilename("missing.mflac", 1); err == nil || !strings.Contains(err.Error(), "ekey not found") {
+		t.Fatalf("missing.mflac error = %v, want ekey not found", err)
 	}
-	if callOrder[0] != "a.mflac" || callOrder[1] != "a.mflac" {
-		t.Fatalf("a.mflac retry was interleaved: callOrder = %v", callOrder)
+	if got := runCalls.Load(); got != 2 {
+		t.Fatalf("runCalls after missing lookup = %d, want 2", got)
 	}
-	bFirst := -1
-	for i, name := range callOrder {
-		if name == "b.mflac" {
-			bFirst = i
-			break
-		}
+}
+
+func TestGetMusicExEkeyCachesFailurePerSession(t *testing.T) {
+	mmkv := fakeExecutable(t, "qmpc-mmkv-cli.exe")
+	settings := &protocol.Settings{
+		Binaries: protocol.BinariesSettings{QmpcMmkvCli: mmkv},
 	}
-	if bFirst < 0 || bFirst+1 >= len(callOrder) || callOrder[bFirst+1] != "b.mflac" {
-		t.Fatalf("b.mflac retry was interleaved: callOrder = %v", callOrder)
+
+	algo := NewQMPCAlgo(t.Context(), settings)
+	var runCalls atomic.Int32
+	algo.run = func(_ context.Context, _ string, _ []string) (cmd.CallResult, error) {
+		runCalls.Add(1)
+		return cmd.CallResult{ExitCode: 5}, nil
+	}
+
+	_, err1 := algo.GetMusicExEkeyByMediaFilename("a.mflac", 1)
+	if err1 == nil {
+		t.Fatal("expected error on first lookup")
+	}
+	if got := runCalls.Load(); got != 2 {
+		t.Fatalf("runCalls after first failure = %d, want 2", got)
+	}
+
+	_, err2 := algo.GetMusicExEkeyByMediaFilename("b.mflac", 1)
+	if err2 == nil || err2.Error() != err1.Error() {
+		t.Fatalf("second lookup error = %v, want cached %v", err2, err1)
+	}
+	if got := runCalls.Load(); got != 2 {
+		t.Fatalf("runCalls after second lookup = %d, want 2 (cached failure)", got)
+	}
+
+	// A new QMPCAlgo session should invoke qmpc-mmkv-cli again.
+	algo2 := NewQMPCAlgo(t.Context(), settings)
+	var runCalls2 atomic.Int32
+	algo2.run = func(_ context.Context, _ string, _ []string) (cmd.CallResult, error) {
+		runCalls2.Add(1)
+		return cmd.CallResult{Stdout: "b.mflac\nekey-b\n"}, nil
+	}
+	ekey, err := algo2.GetMusicExEkeyByMediaFilename("b.mflac", 1)
+	if err != nil || ekey != "ekey-b" {
+		t.Fatalf("new session lookup = %q, %v", ekey, err)
+	}
+	if got := runCalls2.Load(); got != 1 {
+		t.Fatalf("runCalls2 = %d, want 1", got)
 	}
 }
 

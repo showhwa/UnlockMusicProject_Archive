@@ -27,12 +27,15 @@ type QMPCInfoOutput struct {
 }
 
 type QMPCAlgo struct {
-	ctx      context.Context
-	settings *protocol.Settings
-	adbKeys  func() (map[string]string, error)
-	run      func(context.Context, string, []string) (cmd.CallResult, error)
-	adbRun   func(context.Context, string, []string) (cmd.CallResult, error)
-	ekeyMu   sync.Mutex
+	ctx        context.Context
+	settings   *protocol.Settings
+	adbKeys    func() (map[string]string, error)
+	run        func(context.Context, string, []string) (cmd.CallResult, error)
+	adbRun     func(context.Context, string, []string) (cmd.CallResult, error)
+	ekeyMu     sync.Mutex
+	mmkvLoaded bool
+	mmkvKeys   map[string]string
+	mmkvErr    error
 }
 
 func NewQMPCAlgo(ctx context.Context, settings *protocol.Settings) *QMPCAlgo {

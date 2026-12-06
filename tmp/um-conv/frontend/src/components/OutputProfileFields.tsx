@@ -8,6 +8,7 @@ import {
   AUDIO_QUALITIES,
   AUDIO_QUALITY_FIELD_HINT,
   AUDIO_QUALITY_FIELD_HINT_LOSSLESS,
+  AUDIO_QUALITY_FIELD_HINT_NONE,
   EXISTING_OUTPUT_MODES,
   OUTPUT_TARGETS,
 } from '@/settings/labels';
@@ -61,12 +62,19 @@ export function OutputProfileFields({ layout }: OutputProfileFieldsProps) {
     outputTarget,
     outputDir,
     isLossless,
+    isPassthrough,
     toSource,
   } = useOutputSettings();
   const compact = layout === 'compact';
   const fieldClass = compact ? styles.field : undefined;
   const fillClass = compact ? styles.fill : undefined;
   const positioning = compact ? compactPositioning : undefined;
+  const qualityDisabled = isLossless || isPassthrough;
+  const qualityHint = isPassthrough
+    ? AUDIO_QUALITY_FIELD_HINT_NONE
+    : isLossless
+      ? AUDIO_QUALITY_FIELD_HINT_LOSSLESS
+      : AUDIO_QUALITY_FIELD_HINT;
 
   const formatField = (
     <Field key="format" label="输出格式" className={fieldClass}>
@@ -92,20 +100,15 @@ export function OutputProfileFields({ layout }: OutputProfileFieldsProps) {
   );
 
   const qualityField = (
-    <Field
-      key="quality"
-      label="音频质量"
-      className={fieldClass}
-      hint={isLossless ? AUDIO_QUALITY_FIELD_HINT_LOSSLESS : AUDIO_QUALITY_FIELD_HINT}
-    >
+    <Field key="quality" label="音频质量" className={fieldClass} hint={qualityHint}>
       <Dropdown
         className={fillClass}
         listbox={compact ? { className: styles.qualityListbox } : undefined}
         positioning={positioning}
         value={String(audioQuality.value)}
-        disabled={isLossless}
+        disabled={qualityDisabled}
         onOptionSelect={(_, data) => {
-          if (isLossless || !data.optionValue) return;
+          if (qualityDisabled || !data.optionValue) return;
           void audioQuality.commit(Number(data.optionValue));
         }}
       >

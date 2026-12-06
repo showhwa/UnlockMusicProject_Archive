@@ -47,6 +47,15 @@ if is_release and is_gcc
         '-Wl,--gc-sections',
         language: 'c',
     )
+elif is_release and cc.get_id() == 'clang' and host_machine.system() == 'darwin'
+    add_project_arguments(
+        '-fvisibility=hidden',
+        language: 'c',
+    )
+    add_project_link_arguments(
+        '-Wl,-dead_strip',
+        language: 'c',
+    )
 endif
 
 subdir('libqmpc')

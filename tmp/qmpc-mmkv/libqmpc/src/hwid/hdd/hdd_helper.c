@@ -13,7 +13,7 @@ static void qmpc_flip_string(cstr* str) {
   char* p = cstr_data(str);
   const char* p_end = p + n;
 
-  while (p < p_end) {
+  while (p + 1 < p_end) {
     c_swap(&p[0], &p[1]);
     if (p[0] == 0) break;
     ++actual_len;
@@ -26,6 +26,10 @@ static void qmpc_flip_string(cstr* str) {
 
 // ConvertToString (diskid32.cpp): ATA IDENTIFY field by word indices, on the raw byte buffer.
 void qmpc_cstr_from_identify(cstr* result, const char* str, const isize_t start, const isize_t end) {
+  if (result == nullptr || str == nullptr || start < 0 || end < start) {
+    if (result != nullptr) cstr_clear(result);
+    return;
+  }
   // Indices are IDENTIFY word offsets (same as diskid32); each word is 2 LE bytes.
   const isize_t len = (end - start + 1) * 2;
   cstr_assign_n(result, str + start * 2, len);

@@ -11,6 +11,9 @@ cstr qmpc_get_appdata_dir(void) {
   }
 
   cstr appdata_dir = qmpc_wstr2utf8(szAppData, -1);
+  if (cstr_is_empty(&appdata_dir)) {
+    return appdata_dir;
+  }
   cstr_append(&appdata_dir, "\\Tencent\\QQMusic\\");
   return appdata_dir;
 }

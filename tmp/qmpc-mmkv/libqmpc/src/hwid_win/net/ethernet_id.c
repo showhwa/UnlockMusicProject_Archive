@@ -1,7 +1,8 @@
-#include "hwid/hex_helper.h"
+#include <libqmpc/utils/hex.h>
 #include "hwid_win/net/internal.h"
 #include "libqmpc/log.h"
 
+#include <stdio.h>
 #include <stc/cstr.h>
 
 #include <windows.h>
@@ -20,7 +21,8 @@ enum QMPC_NET_MEDIA_SUBTYPE {
 
 static bool is_mac_empty(const char* mac) {
   // Check if mac is 6 zeros.
-  return c_memcmp(mac, "\0\0\0\0\0", 6) == 0;
+  static const char zero_mac[6] = {0};
+  return c_memcmp(mac, zero_mac, 6) == 0;
 }
 
 struct qmpc_net_connections {
@@ -39,13 +41,14 @@ static bool qmpc_net_connections_init(struct qmpc_net_connections* self) {
   memset(self, 0, sizeof(*self));
 
   ULONG cbSize = QMPC_ADAPTER_LENGTH;
-  void* buffer = malloc(cbSize);
+  void* buffer = calloc(1, cbSize);
   if (buffer == nullptr) {
     return false;
   }
 
   // Quirk: Do not retry on ERROR_BUFFER_OVERFLOW to simulate QQMusic client behavior.
-  if (GetAdaptersInfo((PIP_ADAPTER_INFO)buffer, &cbSize) != ERROR_SUCCESS) {
+  if (GetAdaptersInfo((PIP_ADAPTER_INFO)buffer, &cbSize) != ERROR_SUCCESS ||
+      cbSize < sizeof(IP_ADAPTER_INFO)) {
     free(buffer);
     return false;
   }
@@ -62,21 +65,32 @@ static bool qmpc_net_connections_init(struct qmpc_net_connections* self) {
 
 static bool qmpc_net_connections_dtor(struct qmpc_net_connections* self) {
   free(self->adapter_buffer_);
-  return RegCloseKey(self->reg_net_) == ERROR_SUCCESS;
+  self->adapter_buffer_ = nullptr;
+  self->curr_ = nullptr;
+  bool closed = self->reg_net_ ? (RegCloseKey(self->reg_net_) == ERROR_SUCCESS) : true;
+  self->reg_net_ = nullptr;
+  return closed;
 }
 
 static bool qmpc_net_connections_end(struct qmpc_net_connections* self) { return self->curr_ == NULL; }
 
 static bool reg_read_dword(HKEY reg_key, const char* name, DWORD* out) {
-  DWORD reg_type = REG_DWORD;
+  DWORD reg_type = 0;
   DWORD dataLen = sizeof(*out);
-  return RegQueryValueExA(reg_key, name, 0, &reg_type, (LPBYTE)out, &dataLen) == ERROR_SUCCESS;
+  return RegQueryValueExA(reg_key, name, nullptr, &reg_type, (LPBYTE)out, &dataLen) == ERROR_SUCCESS &&
+         reg_type == REG_DWORD && dataLen == sizeof(*out);
 }
 
 static bool reg_read_string(HKEY reg_key, const char* name, char* out, isize_t len) {
-  DWORD reg_type = REG_SZ;
-  DWORD dataLen = (DWORD)len;
-  return RegQueryValueExA(reg_key, name, 0, &reg_type, (LPBYTE)out, &dataLen) == ERROR_SUCCESS;
+  if (len <= 0) return false;
+  DWORD reg_type = 0;
+  DWORD dataLen = (DWORD)(len - 1);
+  if (RegQueryValueExA(reg_key, name, nullptr, &reg_type, (LPBYTE)out, &dataLen) != ERROR_SUCCESS ||
+      (reg_type != REG_SZ && reg_type != REG_EXPAND_SZ) || dataLen >= (DWORD)len) {
+    return false;
+  }
+  out[dataLen] = '\0';
+  return true;
 }
 
 static bool qmpc_net_connections_read(struct qmpc_net_connections* self, struct qmpc_net_connection_iter* iter) {
@@ -87,23 +101,26 @@ static bool qmpc_net_connections_read(struct qmpc_net_connections* self, struct 
   memset(iter, 0, sizeof(*iter));
 
   uint32_t rank = 3;
-  char buf_conn_key[260] = {};
-  _snprintf_s(buf_conn_key, sizeof(buf_conn_key), sizeof(buf_conn_key) - 1, "%s\\Connection", self->curr_->AdapterName);
-  c_with(HKEY reg_conn, RegOpenKeyExA(self->reg_net_, buf_conn_key, 0, KEY_READ, &reg_conn) == ERROR_SUCCESS,
-         RegCloseKey(reg_conn)) {
-    DWORD media_sub_type = 0;
-    char pnp_instance_id[260] = {};
+  char buf_conn_key[280] = {};
+  int key_len = snprintf(buf_conn_key, sizeof(buf_conn_key), "%.*s\\Connection",
+                         (int)sizeof(self->curr_->AdapterName), self->curr_->AdapterName);
+  if (key_len > 0 && (size_t)key_len < sizeof(buf_conn_key)) {
+    c_with(HKEY reg_conn, RegOpenKeyExA(self->reg_net_, buf_conn_key, 0, KEY_READ, &reg_conn) == ERROR_SUCCESS,
+           RegCloseKey(reg_conn)) {
+      DWORD media_sub_type = 0;
+      char pnp_instance_id[260] = {};
 
-    // rank: PCI Ethernet (0) > Wireless (1) > other Ethernet, e.g. USB (2) > unknown/other (3); lower rank wins
-    if (reg_read_dword(reg_conn, "MediaSubType", &media_sub_type) &&
-        reg_read_string(reg_conn, "PnpInstanceID", pnp_instance_id, sizeof(pnp_instance_id) - 1)) {
-      if (media_sub_type == QMPC_NET_MEDIA_SUBTYPE_ETHERNET) {
-        rank = strncmp(pnp_instance_id, "PCI", 3) == 0 ? 0 : 2;
-      } else {
-        rank = media_sub_type != QMPC_NET_MEDIA_SUBTYPE_WIRELESS ? 3 : 1;
+      // rank: PCI Ethernet (0) > Wireless (1) > other Ethernet, e.g. USB (2) > unknown/other (3); lower rank wins
+      if (reg_read_dword(reg_conn, "MediaSubType", &media_sub_type) &&
+          reg_read_string(reg_conn, "PnpInstanceID", pnp_instance_id, (isize_t)sizeof(pnp_instance_id))) {
+        if (media_sub_type == QMPC_NET_MEDIA_SUBTYPE_ETHERNET) {
+          rank = strncmp(pnp_instance_id, "PCI", 3) == 0 ? 0 : 2;
+        } else {
+          rank = media_sub_type != QMPC_NET_MEDIA_SUBTYPE_WIRELESS ? 3 : 1;
+        }
+        qmpc_log_trace("connection %s: rank=%d, media_sub_type=%d, pnp_instance_id=%s", self->curr_->AdapterName, rank,
+                       (int)media_sub_type, pnp_instance_id);
       }
-      qmpc_log_trace("connection %s: rank=%d, media_sub_type=%d, pnp_instance_id=%s", self->curr_->AdapterName, rank,
-                     (int)media_sub_type, pnp_instance_id);
     }
   }
 
@@ -139,6 +156,6 @@ bool qmpc_hwid_net_ethernet(cstr* out) {
     cstr_clear(out);
     return false;
   }
-  qmpc_hwid_to_hex_lower(out, mac, sizeof(mac));
+  qmpc_hex_from_data_lower(out, mac, sizeof(mac));
   return true;
 }

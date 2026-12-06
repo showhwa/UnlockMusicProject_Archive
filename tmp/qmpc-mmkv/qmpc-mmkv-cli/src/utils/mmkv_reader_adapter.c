@@ -53,15 +53,20 @@ static inline void strip_whitespace_cstr(cstr* str) {
 }
 
 bool mmkv_reader_adapter_pipe__plaintext(mmkv_reader_adapter_t* self) {
+  bool ok = false;
   cstr key = cstr_with_capacity(32);
   cstr value = cstr_with_capacity(256);
   c_defer(cstr_drop(&key), cstr_drop(&value)) {
     uint64_t _unused;
-    if (!qmpc_mmkv_reader__read_u64(&self->mmkv_reader_, &_unused, -1, NULL)) return false;
+    if (!qmpc_mmkv_reader__read_u64(&self->mmkv_reader_, &_unused, -1, NULL)) continue;
 
+    ok = true;
     while (!qmpc_mmkv_reader_eof(&self->mmkv_reader_)) {
-      if (!qmpc_mmkv_reader_read_string(&self->mmkv_reader_, &key, -1, NULL)) return false;
-      if (!qmpc_mmkv_reader_read_optional_string(&self->mmkv_reader_, &value)) return false;
+      if (!qmpc_mmkv_reader_read_string(&self->mmkv_reader_, &key, -1, NULL) ||
+          !qmpc_mmkv_reader_read_optional_string(&self->mmkv_reader_, &value)) {
+        ok = false;
+        break;
+      }
 
       // Strip whitespace from key and value
       strip_whitespace_cstr(&key);
@@ -69,10 +74,13 @@ bool mmkv_reader_adapter_pipe__plaintext(mmkv_reader_adapter_t* self) {
 
       if (self->filter_ && !qmpc_str_eq(cstr_str(&key), self->filter_)) continue;
 
-      if (fprintf(self->w_->fp, "%s\n%s\n", cstr_str(&key), cstr_str(&value)) <= 0) return false;
+      if (fprintf(self->w_->fp, "%s\n%s\n", cstr_str(&key), cstr_str(&value)) <= 0) {
+        ok = false;
+        break;
+      }
     }
   }
-  return true;
+  return ok;
 }
 
 void mmkv_reader_adapter_drop(mmkv_reader_adapter_t* self) {

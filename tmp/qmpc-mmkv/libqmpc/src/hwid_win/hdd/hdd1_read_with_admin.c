@@ -4,7 +4,8 @@
 #include "hwid_win/hdd/hdd_types.h"
 
 static bool is_atapi_device(const uint32_t device_map, const int drive_id) {
-  return (device_map & (1 << (drive_id + 4))) != 0;
+  if (drive_id < 0 || drive_id >= 28) return false;
+  return (device_map & (1u << (unsigned)(drive_id + 4))) != 0;
 }
 
 QMPC_API bool qmpc_hwid_hdd_id_1_read_with_admin(qmpc_hwid_hdd_id_t* self, QMPC_DEVICE device, const int drive_id) {
