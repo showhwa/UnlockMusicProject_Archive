@@ -575,7 +575,7 @@ checksum = "42ff0bf0c66b8238c6f3b578df37d0b7848e55df8577b3f74f92a69acceeb825"
 
 [[package]]
 name = "um_audio"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "byteorder",
  "thiserror",
@@ -583,7 +583,7 @@ dependencies = [
 
 [[package]]
 name = "um_cli"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "anyhow",
  "clap",
@@ -604,7 +604,7 @@ dependencies = [
 
 [[package]]
 name = "um_wasm"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "umc_joox"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "aes",
  "byteorder",
@@ -638,7 +638,7 @@ dependencies = [
 
 [[package]]
 name = "umc_kgm"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "aes",
  "block-padding",
@@ -651,7 +651,7 @@ dependencies = [
 
 [[package]]
 name = "umc_kuwo"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "byteorder",
  "itertools 0.13.0",
@@ -662,7 +662,7 @@ dependencies = [
 
 [[package]]
 name = "umc_mg3d"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "hex",
  "thiserror",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "umc_ncm"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "aes",
  "byteorder",
@@ -684,7 +684,7 @@ dependencies = [
 
 [[package]]
 name = "umc_qmc"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "byteorder",
  "itertools 0.14.0",
@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "umc_qrc"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "byteorder",
  "hex",
@@ -708,7 +708,7 @@ dependencies = [
 
 [[package]]
 name = "umc_qtfm"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "aes",
  "byteorder",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "umc_utils"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "base64",
  "md-5",
@@ -727,14 +727,14 @@ dependencies = [
 
 [[package]]
 name = "umc_xiami"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "umc_xmly"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "aes",
  "byteorder",

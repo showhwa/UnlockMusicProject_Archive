@@ -6,6 +6,7 @@
 
 ```text
 lib_um_crypto_rust
+├── um_audio        音频格式检测与元数据解析。
 ├── um_cli          用于调试的 CLI 方案。
 ├── um_crypto/*     子目录存放具体算法的代码。
 ├── um_wasm         将 um_crypto 包装为能从 JavaScript 层调用的代码。
@@ -19,6 +20,10 @@ lib_um_crypto_rust
 ```
 bash build.sh
 ```
+
+### 构建 macOS universal 版 CLI
+
+参考 [`docs/darwin-universal2.md`](docs/darwin-universal2.md) 的说明。
 
 ### 单独构建 um_wasm
 
@@ -43,6 +48,7 @@ wasm-pack build --release --target web
 
 ```sh
 cd um_wasm_loader
+pnpm install
 pnpm build
 ```
 

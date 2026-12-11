@@ -1,4 +1,4 @@
-#include "libqmpc/proc.h"
+#include <libqmpc/proc.h>
 
 #include <windows.h>
 

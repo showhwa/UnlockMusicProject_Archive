@@ -1,4 +1,4 @@
-#include "libqmpc/utils/fs.h"
+#include <libqmpc/utils/fs.h>
 
 #include <stc/cstr.h>
 
@@ -14,4 +14,21 @@ void qmpc_path_join(cstr* out, const char* segment) {
   }
 
   cstr_append(out, segment);
+}
+
+csview qmpc_path_get_name(csview file_path) {
+  if (file_path.size == 0 || !file_path.buf) {
+    return csview_init();
+  }
+
+  const char* s = file_path.buf;
+  const char* e = &file_path.buf[file_path.size];
+  while (s < e) {
+    if (e[-1] == QMPC_PATH_SEP_CHR) {
+      return csview_from_n(e, file_path.size - (e - s));
+    }
+    e--;
+  }
+
+  return file_path;
 }

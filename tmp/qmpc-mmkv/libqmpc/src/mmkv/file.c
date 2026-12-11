@@ -1,7 +1,7 @@
-#include "libqmpc/mmkv/file.h"
-#include "libqmpc/log.h"
-#include "libqmpc/mmkv/metadata.h"
-#include "libqmpc/utils/common.h"
+#include <libqmpc/mmkv/file.h>
+#include <libqmpc/log.h>
+#include <libqmpc/mmkv/metadata.h>
+#include <libqmpc/utils/common.h>
 
 #include <string.h>
 

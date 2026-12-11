@@ -1,6 +1,6 @@
 #pragma once
 
-#include "libqmpc/hwid/hdd.h"
+#include <libqmpc/hwid/hdd.h>
 #include "hwid/hdd/hdd_helper.h"
 
 static inline void qmpc_hwid_hdd_id_from_ide_buffer(qmpc_hwid_hdd_id_t* self, const char* buffer) {

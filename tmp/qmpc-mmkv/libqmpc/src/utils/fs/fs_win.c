@@ -1,5 +1,5 @@
-#include "libqmpc/utils/fs.h"
-#include "libqmpc/utils/wstr.h"
+#include <libqmpc/utils/fs.h>
+#include <libqmpc/utils/wstr.h>
 
 #include <fileapi.h>
 #include <stc/cstr.h>

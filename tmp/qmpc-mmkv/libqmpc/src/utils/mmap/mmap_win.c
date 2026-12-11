@@ -4,7 +4,7 @@
 #include <string.h>
 #include <windows.h>
 
-#include "libqmpc/log.h"
+#include <libqmpc/log.h>
 
 bool qmpc_mmap_init_sv(qmpc_mmap_t* self, csview path) {
   memset(self, 0, sizeof(*self));

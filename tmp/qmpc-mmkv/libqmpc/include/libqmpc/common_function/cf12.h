@@ -1,7 +1,7 @@
 #pragma once
 
-#include "libqmpc/log.h"
-#include "libqmpc/utils/str.h"
+#include <libqmpc/log.h>
+#include <libqmpc/utils/str.h>
 
 #include <stc/cstr.h>
 

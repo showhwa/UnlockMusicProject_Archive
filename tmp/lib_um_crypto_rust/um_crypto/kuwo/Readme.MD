@@ -36,4 +36,4 @@
 
 其中，当 `downInfo.ekey` 为 `null` 时表示该 `ekey` 不参与解密。
 
-`ekey` 可以使用 `umc_kuwo::des::decode_ekey(ekey, umc_kuwo::SECRET_KEY)` 解密。
+`ekey` 可以使用 `umc_kuwo::des::decode_ekey(ekey, &umc_kuwo::SECRET_KEY)` 解密。

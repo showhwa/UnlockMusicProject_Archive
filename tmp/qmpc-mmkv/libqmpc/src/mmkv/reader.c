@@ -1,5 +1,5 @@
-#include "libqmpc/mmkv/reader.h"
-#include "libqmpc/utils/common.h"
+#include <libqmpc/mmkv/reader.h>
+#include <libqmpc/utils/common.h>
 
 bool qmpc_mmkv_reader_init(qmpc_mmkv_reader_t* self, qmpc_mmkv_reader_source_t* file) {
   memset(self, 0, sizeof(*self));

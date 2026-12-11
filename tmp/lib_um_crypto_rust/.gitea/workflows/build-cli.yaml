@@ -1,0 +1,120 @@
+name: Build CLI
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "*"
+
+jobs:
+  build-win32:
+    runs-on: ubuntu-latest
+    env:
+      DOCKER_BUILDKIT: "1"
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ./.gitea/scripts/buildx_build.py \
+            -f containers/win32.Dockerfile \
+            --target artifacts \
+            --output type=local,dest=dist .
+          test -f dist/um_cli_rs.exe
+      - name: Package
+        env:
+          TZ: UTC
+          LANG: C
+          LC_ALL: C
+        run: |
+          cp LICENSE_* dist/
+
+          # Build archive
+          GIT_COMMIT_TIMESTAMP="$(git show -s --format=%ct "$GITHUB_SHA")"
+          pushd dist/
+          find . -mindepth 1 -exec touch -h -d "@$GIT_COMMIT_TIMESTAMP" {} +
+          find . -mindepth 1 | sort | zip -9Xoy -@ "../um_cli_rs-win32.zip"
+          popd
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: um_cli_rs-win32.zip
+          path: um_cli_rs-win32.zip
+          archive: false
+
+  build-darwin:
+    runs-on: ubuntu-latest
+    env:
+      DOCKER_BUILDKIT: "1"
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ./.gitea/scripts/buildx_build.py \
+            -f containers/darwin-universal2.Dockerfile \
+            --target artifacts \
+            --output type=local,dest=dist .
+          test -f dist/um_cli_rs
+          chmod a+x dist/um_cli_rs
+      - name: Package
+        env:
+          TZ: UTC
+          LANG: C
+          LC_ALL: C
+        run: |
+          cp LICENSE_* dist/
+
+          # Build archive
+          GIT_COMMIT_TIMESTAMP="$(git show -s --format=%ct "$GITHUB_SHA")"
+          pushd dist
+          tar --sort=name \
+            --mtime="@${GIT_COMMIT_TIMESTAMP}" \
+            --owner=0 --group=0 --numeric-owner \
+            -cf - * \
+            | gzip -n \
+            > ../um_cli_rs-darwin.tar.gz
+          popd
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: um_cli_rs-darwin.tar.gz
+          path: um_cli_rs-darwin.tar.gz
+          archive: false
+  release:
+    needs: [build-win32, build-darwin]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release packages
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: um_cli_rs-*
+          skip-decompress: true
+          merge-multiple: true
+      - name: Create Draft Release
+        uses: akkuman/gitea-release-action@v1
+        with:
+          draft: true
+          files: dist/*
+          body: |
+            上个版本：[v0.0.0](https://git.um-react.app/um/lib_um_crypto_rust/releases/tag/v0.0.0)
+
+            ## 🐛 修正
+
+            - 修正内容
+
+            ## ✨ 新增
+
+            - 新增内容
+
+            ## 🔧 维护
+
+            - 维护内容

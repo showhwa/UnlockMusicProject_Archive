@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.14] - 2026-12-11
+
+### Added
+- CLI: macOS universal2 (`x86_64` + `arm64`) build with `cargo-zigbuild` and `rcodesign` ad-hoc signing
+- Build: Dockerfiles for Windows (`containers/win32.Dockerfile`) and macOS universal2 (`containers/darwin-universal2.Dockerfile`) CLI cross-compilation
+- CI: Parallel Windows and macOS CLI builds with unified draft release and `buildx` retry wrapper
+- Docs: macOS universal build guide (`docs/macos-universal.md`)
+
+### Changed
+- CI: Migrate Windows and macOS CLI workflows into containerized `build-cli.yaml` with standardized packaging
+
+### Fixed
+- Docs: Fix documentation inaccuracies across crate READMEs, build guides, and release instructions
+
+## [0.1.13] - 2026-11-24
+
+### Added
+- CLI: Kuwo decryption command (`kuwo`) with JSON output and optional output path
+- CLI: KGM database encryption check, info-only output, optional output path, and ekey handling
+- CLI: JSON serialization support for QMC2 command
+- CI: Release packaging, draft release generation, and build caching
+
+### Fixed
+- NCM: Keep `music:` prefix in decrypted metadata and log metadata to stderr in CLI
+- CLI: Improve command handling, verbosity, and binary naming (`um_cli_rs`)
+
 ## [0.1.12] - 2025-09-08
 
 ### Fixed

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "libqmpc/common_function/cf12.h"
-#include "libqmpc/log.h"
+#include <libqmpc/common_function/cf12.h>
+#include <libqmpc/log.h>
 #include "utils/mmkv_reader_adapter.h"
 
 typedef struct {

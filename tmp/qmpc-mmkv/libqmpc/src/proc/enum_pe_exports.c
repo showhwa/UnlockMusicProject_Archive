@@ -2,8 +2,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "libqmpc/proc.h"
-#include "libqmpc/utils/common.h"
+#include <libqmpc/proc.h>
+#include <libqmpc/utils/common.h>
 
 #define i_type u16set, uint16_t
 #include <stc/hset.h>

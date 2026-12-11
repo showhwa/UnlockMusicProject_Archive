@@ -1,0 +1,2 @@
+Style:
+  AngledHeaders: ["libqmpc/.*", "stc/.*", "md5.h", "tiny-aes-c.h"]

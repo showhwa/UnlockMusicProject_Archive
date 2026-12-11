@@ -1,7 +1,7 @@
 #pragma once
 
-#include "libqmpc/export.h"
-#include "libqmpc/utils/mmap.h"
+#include <libqmpc/export.h>
+#include <libqmpc/utils/mmap.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -19,6 +19,4 @@ typedef struct {
 QMPC_API bool qmpc_mmkv_file_reader_init_from_path(qmpc_mmkv_file_reader_t* self, csview file_path);
 QMPC_API void qmpc_mmkv_file_reader_drop(qmpc_mmkv_file_reader_t* self);
 QMPC_API size_t qmpc_mmkv_file_reader_read(qmpc_mmkv_file_reader_t* self, uint8_t* buffer, size_t len);
-static inline bool qmpc_mmkv_file_reader_eof(qmpc_mmkv_file_reader_t* self) {
-  return self->offset_ >= self->mmkv_len_;
-}
+static inline bool qmpc_mmkv_file_reader_eof(qmpc_mmkv_file_reader_t* self) { return self->offset_ >= self->mmkv_len_; }

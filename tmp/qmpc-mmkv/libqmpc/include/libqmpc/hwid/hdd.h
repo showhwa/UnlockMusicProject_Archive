@@ -1,9 +1,9 @@
 #pragma once
 
+#include <libqmpc/export.h>
+
 #include <stc/cstr.h>
 #include <stdint.h>
-
-#include "libqmpc/export.h"
 
 #ifdef _WIN32
 #include <windows.h>

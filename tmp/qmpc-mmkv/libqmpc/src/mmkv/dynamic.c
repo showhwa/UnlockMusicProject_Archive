@@ -1,5 +1,5 @@
-#include "libqmpc/mmkv/dynamic.h"
-#include "libqmpc/mmkv/cipher.h"
+#include <libqmpc/mmkv/dynamic.h>
+#include <libqmpc/mmkv/cipher.h>
 
 QMPC_API bool qmpc_mmkv_reader_dynamic_init_from_file(qmpc_mmkv_reader_dynamic_t* self, csview file_path, csview key) {
   memset(self, 0, sizeof(*self));

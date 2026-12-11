@@ -18,6 +18,7 @@ elif host_machine.system() == 'darwin'
         'src/utils/terminal_other.c',
         'src/commands/darwin/system-id.c',
         'src/commands/darwin/dump.c',
+        'src/commands/darwin/discovery.c',
     ]
 elif host_machine.system() == 'linux'
     cli_sources += [

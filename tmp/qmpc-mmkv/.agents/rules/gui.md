@@ -1,7 +1,7 @@
 ---
+trigger: glob
 description: Win32 GUI resources, encoding, DPI
-globs: qmpc-mmkv-gui/**
-alwaysApply: false
+globs: "**/qmpc-mmkv-gui/**"
 ---
 
 # qmpc-mmkv-gui

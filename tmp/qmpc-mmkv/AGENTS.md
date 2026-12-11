@@ -1,53 +1,24 @@
 # Agent brief
 
-## Map
-
-| path | role |
-|------|------|
-| `libqmpc/` | shared lib; public API `include/`, impl `src/` |
-| `qmpc-mmkv-cli/` | CLI; links `libqmpc_dep` |
-| `qmpc-mmkv-gui/` | Win32 GUI; Meson `subdir` only if `host_machine.system()=='windows'` |
-| `subprojects/*.wrap` | STC, tiny-AES-c, md5-c |
-| `toolchains/mingw-w64.ini` | Debian/Arch MinGW cross; override via gitignored `local.ini` |
-| `toolchains/macos-*.ini` | `zig cc` macOS (`arm64` / `x86_64`) cross-files |
-| `Dockerfile` | Debian cross-build → CLI+GUI EXE |
-| `Dockerfile.macos` | Debian + `zig cc` cross-build → macOS CLI (`arm64` / `x86_64` / `universal`) |
-| `.gitea/workflows/build.yaml` | CI on `ubuntu-latest`: apt+meson test, MinGW & macOS cross; artifact = CLI |
-
-Platform split: WinAPI in `*_win.c` / `hwid_win/`; macOS in `*_darwin.c` / `hwid_darwin/`; else `*_other.c`. HWID real on Windows; Linux stub.
-
-## Stack
-
-C23 · Meson ≥1.3 · target Win x64 / MinGW-w64 · `default_library` (default `static`) · unit tests only when static.
+C23 · Meson ≥1.3 · `default_library=static` (tests require static) · targets Win x64, macOS (`zig cc`), Linux.
 
 ## Invariants
 
 - Headers: `#pragma once` only (no include-guard macros).
-- macOS-specific filenames (sources, cross-files, build outputs) use codename `darwin`.
-- Text UTF-8; GUI convert to UTF-16 for Win32 `*W`; `.rc` codepage 65001.
-- GUI layout in `qmpc-mmkv-gui/src/app.rc`; IDs in `resource.h`; `app.manifest` Per-Monitor V2 (fallback System DPI).
-- Do not commit build artifacts (`build*`, `dist/`).
-- Human build/run/deps → `README.md` only. Do not dump long how-tos into agent files.
+- Platform naming: Windows `*_win.c`/`hwid_win/`; macOS uses codename `darwin`; fallback `*_other.c`.
+- Text UTF-8; Win32 GUI converts to UTF-16 for `*W` APIs and uses `.rc` codepage 65001.
+- Never commit build artifacts (`build*`, `dist/`).
+- Keep this file minimal; put detailed runbooks and area rules in the docs/skills below.
 
-## Docs (ownership)
+## Index
 
-| file | who | what |
-|------|-----|------|
-| `AGENTS.md` | agent always-on | map, invariants, verify |
-| `.cursor/rules/*.mdc` | agent scoped | area conventions |
-| `README.md` | human | build, run, deps |
-| `libqmpc/src/hwid_win/**/README.md` | both | provenance / attribution |
-
-## Verify
-
-```sh
-# Windows native
-meson setup build -Dwerror=true && meson compile -C build && meson test -C build --print-errorlogs
-
-# Linux → Win cross (no auto Win tests; GUI needs Win or Wine)
-meson setup build-win --cross-file toolchains/mingw-w64.ini -Dwerror=true && meson compile -C build-win
-
-# Full artifact export
-docker build --output type=local,dest=dist .
-docker build -f Dockerfile.macos --output type=local,dest=dist/macos .
-```
+| File | When to read |
+|------|--------------|
+| `.agents/map.md` | Repo layout, toolchains, Dockerfiles, CI workflow, doc ownership |
+| `.agents/skills/release/SKILL.md` | Cutting a release (version bump, credits, tagging, CI & Gitea publish) |
+| `.agents/rules/libqmpc.md` | Editing `libqmpc/**` (exports, wraps, tests) |
+| `.agents/rules/hwid-win.md` | Editing `libqmpc/src/hwid_win/**` (DiskId32 / RE provenance) |
+| `.agents/rules/gui.md` | Editing `qmpc-mmkv-gui/**` (`app.rc`, `resource.h`, DPI manifest) |
+| `docs/build.md` | Container / MinGW / Zig macOS build and artifact export commands |
+| `docs/testing.md` | Native and Wine unit test commands |
+| `docs/developing.md` | System deps, `uv` toolchain, `prek` formatting hooks |

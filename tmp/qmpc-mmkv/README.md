@@ -8,7 +8,11 @@
 - 命令行 `qmpc-mmkv-cli`
 - Win32 图形界面 `qmpc-mmkv-gui` （空壳）
 
-编译的目标平台为 Windows x64，Linux 可原生编译库与 CLI（缺少 CF 12 号函数模拟或调用）。
+编译的目标平台：
+
+- Windows x64 - 实现 CF12 号函数，或直接注入代码调用
+- Linux - mmkv 手动解密。
+- MacOS - 提取当前用户的 mmkv 并解密。
 
 ## 使用指南
 

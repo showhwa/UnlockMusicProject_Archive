@@ -8,7 +8,7 @@
 #include <stc/cstr.h>
 
 #define i_type vec_wstr, wchar_t
-#include "stc/vec.h"
+#include <stc/vec.h>
 
 inline static vec_wstr qmpc_utf82wstr(csview s) {
   if (s.size < 0 || s.size > INT_MAX || (s.size > 0 && !s.buf)) {

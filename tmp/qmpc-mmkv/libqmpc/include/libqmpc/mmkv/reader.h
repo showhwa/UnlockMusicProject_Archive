@@ -1,6 +1,6 @@
 #pragma once
 
-#include "libqmpc/export.h"
+#include <libqmpc/export.h>
 
 #include <stc/cstr.h>
 

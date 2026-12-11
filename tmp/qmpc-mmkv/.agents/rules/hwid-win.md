@@ -1,7 +1,7 @@
 ---
+trigger: glob
 description: Windows HWID modules — mapping and provenance
-globs: libqmpc/src/hwid_win/**
-alwaysApply: false
+globs: "**/libqmpc/src/hwid_win/**"
 ---
 
 # hwid_win

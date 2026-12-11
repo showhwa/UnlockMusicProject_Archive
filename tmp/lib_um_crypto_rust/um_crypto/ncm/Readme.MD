@@ -17,6 +17,7 @@
 
 ### Cover Block
 
+- Cover Version: `01` (u8)
 - Length: `u32: frame_len = len(image1 + image2)`
 - Length: `u32: img1_len = len(image1)`
 - Data: `u8[img1_len]: image1`

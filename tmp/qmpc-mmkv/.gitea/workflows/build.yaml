@@ -5,52 +5,76 @@ on:
   pull_request:
 
 jobs:
-  build:
+  build-win32:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Docker build
+      - name: Build
         run: |
           ./.gitea/scripts/buildx_build.py \
             --build-arg COMMIT="${GITHUB_SHA::7}" \
             --output type=local,dest=dist .
 
-      - name: Package CLI
+      - name: Package
         run: |
           mkdir -p dist/qmpc-mmkv-cli
           cp dist/qmpc-mmkv-cli.exe LICENSE.txt credits.txt dist/qmpc-mmkv-cli/
 
-      - name: Upload CLI artifact
+          # Build archive
+          GIT_COMMIT_TIMESTAMP="$(git show -s --format=%ct "$GITHUB_SHA")"
+          pushd dist/qmpc-mmkv-cli/
+          find . -mindepth 1 -exec touch -h -d "@$GIT_COMMIT_TIMESTAMP" {} +
+          find . -mindepth 1 | sort | zip -9Xoy -@ "../qmpc-mmkv-cli-win32.zip"
+          popd
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: qmpc-mmkv-cli
-          path: dist/qmpc-mmkv-cli/
+          name: qmpc-mmkv-cli-win32.zip
+          path: dist/qmpc-mmkv-cli-win32.zip
+          archive: false
 
-  build-macos:
+  build-darwin:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Docker build (macOS)
+      - name: Build
         run: |
           ./.gitea/scripts/buildx_build.py \
             -f Dockerfile.macos \
             --build-arg COMMIT="${GITHUB_SHA::7}" \
             --output type=local,dest=dist/macos .
 
-      - name: Package macOS CLI
+      - name: Package
+        emv:
+          TZ: UTC
+          LANG: C
+          LC_ALL: C
         run: |
           mkdir -p dist/qmpc-mmkv-cli-darwin
-          cp dist/macos/qmpc-mmkv-cli-darwin-* LICENSE.txt credits.txt dist/qmpc-mmkv-cli-darwin/
+          cp dist/macos/qmpc-mmkv-cli-darwin LICENSE.txt credits.txt dist/qmpc-mmkv-cli-darwin/
 
-      - name: Upload macOS CLI artifact
+          # Build archive
+          GIT_COMMIT_TIMESTAMP="$(git show -s --format=%ct "$GITHUB_SHA")"
+          pushd dist/qmpc-mmkv-cli-darwin/
+          tar --sort=name \
+            --mtime="@${GIT_COMMIT_TIMESTAMP}" \
+            --owner=0 --group=0 --numeric-owner \
+            -cf - * \
+            | gzip -n \
+            > ../qmpc-mmkv-cli-darwin.tar.gz
+          popd
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: qmpc-mmkv-cli-darwin
-          path: dist/qmpc-mmkv-cli-darwin/
+          name: qmpc-mmkv-cli-darwin.tar.gz
+          path: dist/qmpc-mmkv-cli-darwin.tar.gz
+          archive: false
 
   test:
     runs-on: ubuntu-latest
@@ -82,3 +106,40 @@ jobs:
         with:
           name: linux-test-reports
           path: dist/test-reports/
+
+  release:
+    needs: [build-win32, build-darwin]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release packages
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: qmpc-mmkv-cli-*
+          skip-decompress: true
+          merge-multiple: true
+      - name: Check file to release
+        run: |
+          ls -alh dist/
+          find dist -name '*.zip' -exec zipinfo -l {} \;
+          find dist -name '*.tar.gz' -exec tar -ztvf {} \;
+      - name: Create Draft Release
+        uses: akkuman/gitea-release-action@v1
+        with:
+          draft: true
+          files: dist/*
+          body: |
+            上个版本：[v0.0.0](https://git.um-react.app/um/lib_um_crypto_rust/releases/tag/v0.0.0)
+
+            ## 🐛 修正
+
+            - 修正内容
+
+            ## ✨ 新增
+
+            - 新增内容
+
+            ## 🔧 维护
+
+            - 维护内容

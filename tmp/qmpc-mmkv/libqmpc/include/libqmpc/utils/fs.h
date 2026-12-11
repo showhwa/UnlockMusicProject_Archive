@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 #include <libqmpc/platform.h>
+#include <libqmpc/export.h>
 
 #ifdef QMPC_PLATFORM_WINDOWS
 #include <windows.h>
@@ -37,8 +38,9 @@ inline static HANDLE CreateFileU8(const char* path, DWORD desired_access, DWORD 
 }
 #endif
 
-bool qmpc_path_get_home_dir(cstr* out);
-void qmpc_path_join(cstr* out, const char* segment);
+QMPC_API csview qmpc_path_get_name(csview file_path);
+QMPC_API bool qmpc_path_get_home_dir(cstr* out);
+QMPC_API void qmpc_path_join(cstr* out, const char* segment);
 
 static inline cstr qmpc_path_join_2(csview base, const char* segment) {
   cstr out = cstr_init();
@@ -49,5 +51,5 @@ static inline cstr qmpc_path_join_2(csview base, const char* segment) {
   return out;
 }
 
-bool qmpc_file_exists(csview file_path);
-bool qmpc_dir_exists(csview file_path);
+QMPC_API bool qmpc_file_exists(csview file_path);
+QMPC_API bool qmpc_dir_exists(csview file_path);

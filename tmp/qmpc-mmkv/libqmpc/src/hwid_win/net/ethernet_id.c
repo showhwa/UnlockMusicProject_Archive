@@ -1,6 +1,6 @@
 #include <libqmpc/utils/hex.h>
 #include "hwid_win/net/internal.h"
-#include "libqmpc/log.h"
+#include <libqmpc/log.h>
 
 #include <stdio.h>
 #include <stc/cstr.h>
@@ -47,8 +47,7 @@ static bool qmpc_net_connections_init(struct qmpc_net_connections* self) {
   }
 
   // Quirk: Do not retry on ERROR_BUFFER_OVERFLOW to simulate QQMusic client behavior.
-  if (GetAdaptersInfo((PIP_ADAPTER_INFO)buffer, &cbSize) != ERROR_SUCCESS ||
-      cbSize < sizeof(IP_ADAPTER_INFO)) {
+  if (GetAdaptersInfo((PIP_ADAPTER_INFO)buffer, &cbSize) != ERROR_SUCCESS || cbSize < sizeof(IP_ADAPTER_INFO)) {
     free(buffer);
     return false;
   }
@@ -102,8 +101,8 @@ static bool qmpc_net_connections_read(struct qmpc_net_connections* self, struct 
 
   uint32_t rank = 3;
   char buf_conn_key[280] = {};
-  int key_len = snprintf(buf_conn_key, sizeof(buf_conn_key), "%.*s\\Connection",
-                         (int)sizeof(self->curr_->AdapterName), self->curr_->AdapterName);
+  int key_len = snprintf(buf_conn_key, sizeof(buf_conn_key), "%.*s\\Connection", (int)sizeof(self->curr_->AdapterName),
+                         self->curr_->AdapterName);
   if (key_len > 0 && (size_t)key_len < sizeof(buf_conn_key)) {
     c_with(HKEY reg_conn, RegOpenKeyExA(self->reg_net_, buf_conn_key, 0, KEY_READ, &reg_conn) == ERROR_SUCCESS,
            RegCloseKey(reg_conn)) {

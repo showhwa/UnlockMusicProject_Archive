@@ -4,9 +4,10 @@
 
 ## 构建
 
-回到 `um_wasm_loader`，运行 `build.js` 构建。
+回到 `um_wasm_loader`，安装依赖并运行 `build.js` 构建。
 
 ```shell
-cd um_wasm_loader
+cd ../um_wasm_loader
+pnpm install
 node build.js
 ```

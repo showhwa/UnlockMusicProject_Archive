@@ -1,4 +1,4 @@
-#include "libqmpc/utils/fs.h"
+#include <libqmpc/utils/fs.h>
 
 #include <stc/cstr.h>
 
@@ -33,9 +33,7 @@ bool qmpc_file_exists(csview file_path) {
   if (!file_path.buf || file_path.size <= 0) return false;
   struct stat st = {};
   bool ok = false;
-  c_with(cstr p = cstr_from_sv(file_path), cstr_drop(&p)) {
-    ok = stat(cstr_str(&p), &st) == 0 && !S_ISDIR(st.st_mode);
-  }
+  c_with(cstr p = cstr_from_sv(file_path), cstr_drop(&p)) { ok = stat(cstr_str(&p), &st) == 0 && !S_ISDIR(st.st_mode); }
   return ok;
 }
 
@@ -43,8 +41,6 @@ bool qmpc_dir_exists(csview file_path) {
   if (!file_path.buf || file_path.size <= 0) return false;
   struct stat st = {};
   bool ok = false;
-  c_with(cstr p = cstr_from_sv(file_path), cstr_drop(&p)) {
-    ok = stat(cstr_str(&p), &st) == 0 && S_ISDIR(st.st_mode);
-  }
+  c_with(cstr p = cstr_from_sv(file_path), cstr_drop(&p)) { ok = stat(cstr_str(&p), &st) == 0 && S_ISDIR(st.st_mode); }
   return ok;
 }

@@ -1,6 +1,6 @@
 #include "commands.h"
-#include "libqmpc/log.h"
-#include "libqmpc/utils/str.h"
+#include <libqmpc/log.h>
+#include <libqmpc/utils/str.h>
 #include "utils/args_u8.h"
 #include "utils/terminal.h"
 

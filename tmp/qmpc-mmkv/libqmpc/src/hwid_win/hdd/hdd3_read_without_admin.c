@@ -2,8 +2,8 @@
 
 #include "hwid/hdd/hdd_helper.h"
 #include "hwid_win/hdd/hdd_types.h"
-#include "libqmpc/hwid/hdd.h"
-#include "libqmpc/log.h"
+#include <libqmpc/hwid/hdd.h>
+#include <libqmpc/log.h>
 
 #include <ctype.h>
 #include <string.h>

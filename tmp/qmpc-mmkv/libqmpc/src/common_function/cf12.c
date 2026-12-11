@@ -1,8 +1,8 @@
-#include "libqmpc/common_function/cf12.h"
-#include "libqmpc/common_function/qmpc_fn12.h"
-#include "libqmpc/common_function/ordinal_12.h"
-#include "libqmpc/log.h"
-#include "libqmpc/hwid.h"
+#include <libqmpc/common_function/cf12.h>
+#include <libqmpc/common_function/qmpc_fn12.h>
+#include <libqmpc/common_function/ordinal_12.h>
+#include <libqmpc/log.h>
+#include <libqmpc/hwid.h>
 
 void qmpc_cf12_init(qmpc_cf12_t* result) {
   result->mmkv_path = cstr_init();
