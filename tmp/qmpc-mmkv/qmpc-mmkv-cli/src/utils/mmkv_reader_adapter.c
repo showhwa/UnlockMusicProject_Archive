@@ -5,9 +5,12 @@
 #include <libqmpc/utils/str.h>
 
 #include <ctype.h>
+#include <limits.h>
+#include <string.h>
 
 #include <stc/common.h>
 #include <stc/cstr.h>
+#include <stc/csview.h>
 
 bool mmkv_reader_adapter_pipe__raw(mmkv_reader_adapter_t* self) {
   auto r = self->r_;
@@ -36,24 +39,25 @@ bool mmkv_reader_adapter_pipe__raw(mmkv_reader_adapter_t* self) {
   return true;
 }
 
-static inline void strip_whitespace_cstr(cstr* str) {
-  // Strip all whitespace from the string
-  char* buf = cstr_data(str);
-  char* clean = buf;
+static inline csview trim_whitespace_cstr(const cstr* str) {
+  // Trim leading and trailing whitespace from the string
+  const char* buf = cstr_str(str);
+  isize_t start = 0;
+  isize_t end = cstr_size(str);
 
-  for (isize_t n = cstr_size(str); n != 0; n--) {
-    if (isspace((unsigned char)*buf)) {
-      buf++;
-      continue;
-    }
-    *clean++ = *buf++;
+  while (start < end && isspace((unsigned char)buf[start])) {
+    start++;
   }
-  *clean = '\0';
-  cstr_resize(str, clean - cstr_data(str), '\0');
+  while (end > start && isspace((unsigned char)buf[end - 1])) {
+    end--;
+  }
+
+  return csview_from_n(buf + start, end - start);
 }
 
 bool mmkv_reader_adapter_pipe__plaintext(mmkv_reader_adapter_t* self) {
   bool ok = false;
+  csview filter_sv = self->filter_ ? csview_from(self->filter_) : csview_init();
   cstr key = cstr_with_capacity(32);
   cstr value = cstr_with_capacity(256);
   c_defer(cstr_drop(&key), cstr_drop(&value)) {
@@ -68,13 +72,18 @@ bool mmkv_reader_adapter_pipe__plaintext(mmkv_reader_adapter_t* self) {
         break;
       }
 
-      // Strip whitespace from key and value
-      strip_whitespace_cstr(&key);
-      strip_whitespace_cstr(&value);
+      // Trim leading and trailing whitespace from key and value
+      csview key_sv = trim_whitespace_cstr(&key);
+      csview value_sv = trim_whitespace_cstr(&value);
 
-      if (self->filter_ && !qmpc_str_eq(cstr_str(&key), self->filter_)) continue;
+      if (self->filter_ && !qmpc_str_eq_sv(key_sv, filter_sv)) continue;
 
-      if (fprintf(self->w_->fp, "%s\n%s\n", cstr_str(&key), cstr_str(&value)) <= 0) {
+      if (key_sv.size > INT_MAX || value_sv.size > INT_MAX) {
+        ok = false;
+        break;
+      }
+
+      if (fprintf(self->w_->fp, "%.*s\n%.*s\n", (int)key_sv.size, key_sv.buf, (int)value_sv.size, value_sv.buf) <= 0) {
         ok = false;
         break;
       }

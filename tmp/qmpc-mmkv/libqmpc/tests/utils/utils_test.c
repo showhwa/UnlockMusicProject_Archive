@@ -6,6 +6,7 @@
 #include <libqmpc/utils/fs.h>
 #include <libqmpc/utils/hex.h>
 #include <libqmpc/utils/mmap.h>
+#include <libqmpc/utils/str.h>
 
 #define CHECK(expr)                                                    \
   do {                                                                 \
@@ -82,8 +83,27 @@ static int test_fs_and_mmap_utils(void) {
   return 0;
 }
 
+static int test_str_utils(void) {
+  const char sliced[] = "my key extra";
+  CHECK(qmpc_str_eq_sv(csview_from("my key"), csview_from_n(sliced, 6)));
+  CHECK(!qmpc_str_eq_sv(csview_from("my key"), csview_from(sliced)));
+  CHECK(!qmpc_str_eq_sv(csview_from("my key"), csview_from("my kez")));
+
+  CHECK(qmpc_str_eq_sv(csview_from(""), (csview){NULL, 0}));
+  CHECK(qmpc_str_eq_sv((csview){NULL, 0}, (csview){NULL, 0}));
+  CHECK(!qmpc_str_eq_sv((csview){NULL, 4}, (csview){NULL, 4}));
+  CHECK(!qmpc_str_eq_sv((csview){"a", -1}, (csview){"a", -1}));
+
+  CHECK(qmpc_str_eq_sv(csview_from_n("a\0b", 3), csview_from_n("a\0b", 3)));
+  CHECK(!qmpc_str_eq_sv(csview_from_n("a\0b", 3), csview_from_n("a\0c", 3)));
+
+  puts("str utils vectors passed.");
+  return 0;
+}
+
 int main(void) {
   if (test_hex_utils() != 0) return 1;
   if (test_fs_and_mmap_utils() != 0) return 1;
+  if (test_str_utils() != 0) return 1;
   return 0;
 }

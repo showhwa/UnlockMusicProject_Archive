@@ -179,8 +179,7 @@ static_assert(sizeof(qmpc_hdd_ide_scsi_data_t) == 28 + 0x211, "IDE_SCSI_DATA siz
 static_assert(sizeof(qmpc_hdd_smart_params_io_t) == 0x221, "params_io_t size mismatch");
 static_assert(sizeof(qmpc_hdd_storage_property_query_t) == 12, "STORAGE_PROPERTY_QUERY size mismatch");
 static_assert(sizeof(qmpc_hdd_storage_device_descriptor_t) == 40, "STORAGE_DEVICE_DESCRIPTOR size mismatch");
-static_assert(offsetof(qmpc_hdd_storage_device_descriptor_t, ProductIdOffset) == 16,
-              "ProductIdOffset offset mismatch");
+static_assert(offsetof(qmpc_hdd_storage_device_descriptor_t, ProductIdOffset) == 16, "ProductIdOffset offset mismatch");
 static_assert(offsetof(qmpc_hdd_storage_device_descriptor_t, ProductRevisionOffset) == 20,
               "ProductRevisionOffset offset mismatch");
 static_assert(offsetof(qmpc_hdd_storage_device_descriptor_t, SerialNumberOffset) == 24,

@@ -9,6 +9,7 @@ import (
 
 	"git.um-react.app/um/um-conv/app/configdir"
 	"git.um-react.app/um/um-conv/app/logger"
+	"git.um-react.app/um/um-conv/app/patches"
 	"git.um-react.app/um/um-conv/app/protocol"
 	"git.um-react.app/um/um-conv/app/service/appinfo"
 	"git.um-react.app/um/um-conv/app/service/convert"
@@ -73,6 +74,7 @@ func Run(version, commit string, assets *embed.FS) {
 		URL:              "/",
 		EnableFileDrop:   true,
 	})
+	patches.PatchDarwinPuregoFileDrop(win)
 
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		paths := e.Context().DroppedFiles()

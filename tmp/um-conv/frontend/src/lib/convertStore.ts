@@ -7,6 +7,7 @@ import {
   ProbeResult,
   Settings,
   type OutputProfile,
+  type ToolSearchDirs,
   type SettingsState,
 } from '~protocol';
 import type { FileEntry } from '~service/convert';
@@ -27,6 +28,8 @@ export type ConvertApi = {
   ProbeExecutable: typeof SettingsService.ProbeExecutable;
   OpenLogFile: typeof SettingsService.OpenLogFile;
   OpenConfigFile: typeof SettingsService.OpenConfigFile;
+  GetToolSearchDirs: typeof SettingsService.GetToolSearchDirs;
+  OpenToolSearchDir: typeof SettingsService.OpenToolSearchDir;
   SelectDirectory: typeof ConvertService.SelectDirectory;
   SelectExecutable: typeof ConvertService.SelectExecutable;
 };
@@ -54,8 +57,12 @@ export type ConvertState = {
   openContainingFolder: (path: string) => Promise<boolean>;
   openLogFile: () => Promise<string | null>;
   openConfigFile: () => Promise<string | null>;
+  /** Directories searched for external tools; null when the backend call fails. */
+  getToolSearchDirs: () => Promise<ToolSearchDirs | null>;
+  /** Resolves to an error message, or null on success. */
+  openToolSearchDir: (dir: string) => Promise<string | null>;
   selectDirectory: () => Promise<string | null>;
-  selectExecutable: (title: string) => Promise<string | null>;
+  selectExecutable: (title: string, exe?: string) => Promise<string | null>;
 };
 
 export type ConvertStore = StoreApi<ConvertState>;
@@ -74,6 +81,8 @@ const defaultApi: ConvertApi = {
   ProbeExecutable: SettingsService.ProbeExecutable,
   OpenLogFile: SettingsService.OpenLogFile,
   OpenConfigFile: SettingsService.OpenConfigFile,
+  GetToolSearchDirs: SettingsService.GetToolSearchDirs,
+  OpenToolSearchDir: SettingsService.OpenToolSearchDir,
   SelectDirectory: ConvertService.SelectDirectory,
   SelectExecutable: ConvertService.SelectExecutable,
 };
@@ -213,10 +222,11 @@ export function createConvertStore(api: ConvertApi = defaultApi): ConvertStore {
         if (pending) return pending;
         if (!force && get().probes[key]?.status === 'ready') return Promise.resolve();
 
+        const startedAt = Date.now();
         set((state) => ({
           probes: {
             ...state.probes,
-            [key]: { status: 'probing', result: state.probes[key]?.result ?? null },
+            [key]: { status: 'probing', result: state.probes[key]?.result ?? null, startedAt },
           },
         }));
         const request = api
@@ -252,6 +262,15 @@ export function createConvertStore(api: ConvertApi = defaultApi): ConvertStore {
       openContainingFolder: (path) => runCommand(() => api.OpenContainingFolder(path)),
       openLogFile: () => runFileOpen(() => api.OpenLogFile()),
       openConfigFile: () => runFileOpen(() => api.OpenConfigFile()),
+      getToolSearchDirs: async () => {
+        try {
+          return await api.GetToolSearchDirs();
+        } catch (error) {
+          console.error('getToolSearchDirs failed', error);
+          return null;
+        }
+      },
+      openToolSearchDir: (dir) => runFileOpen(() => api.OpenToolSearchDir(dir)),
       selectDirectory: async () => {
         try {
           const path = await api.SelectDirectory();
@@ -262,9 +281,9 @@ export function createConvertStore(api: ConvertApi = defaultApi): ConvertStore {
           return null;
         }
       },
-      selectExecutable: async (title) => {
+      selectExecutable: async (title: string, exe: string = '') => {
         try {
-          const path = await api.SelectExecutable(title);
+          const path = await api.SelectExecutable(title, exe);
           setCommandError(null);
           return path || null;
         } catch (error) {

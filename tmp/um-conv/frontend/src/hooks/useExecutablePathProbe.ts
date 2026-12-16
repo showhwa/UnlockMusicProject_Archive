@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FieldProps } from '@fluentui/react-components';
 import type { ProbeResult } from '~protocol';
+import type { ExecutableProbeStatus } from '@/lib/probeCache';
 import { useDebouncedAsync } from '@/hooks/useDebouncedAsync';
 import { useConvertSelector, useProbe } from '@/hooks/useConvertStore';
 
@@ -33,6 +34,8 @@ export type ExecutablePathProbeFieldProps = {
   validationState?: FieldProps['validationState'];
   /** Always a plain string from probe formatting; FFmpegField may wrap it in JSX. */
   validationMessage?: string;
+  probeStatus: ExecutableProbeStatus;
+  probeStartedAt?: number;
   probeResult?: ProbeResult;
 };
 
@@ -77,7 +80,8 @@ export function useExecutablePathProbe({
   }, [exe, persistedPath, requestProbe]);
 
   const probeSnapshot = useProbe(exe, draft);
-  const probeResult = probeSnapshot.result ?? undefined;
+  const probeResult =
+    probeSnapshot.status === 'ready' ? (probeSnapshot.result ?? undefined) : undefined;
   const validation = probeResult ? formatProbeMessage(probeResult) : undefined;
 
   const updatePath = useCallback(
@@ -153,7 +157,7 @@ export function useExecutablePathProbe({
 
   const onSelect = useCallback(() => {
     (async () => {
-      const path = await selectExecutable(selectTitle ?? defaultSelectTitle(exe));
+      const path = await selectExecutable(selectTitle ?? defaultSelectTitle(exe), exe);
       if (!path) return;
       applyPath(path);
     })().catch((err) => console.error('onSelect failed', err));
@@ -167,6 +171,8 @@ export function useExecutablePathProbe({
     applyPath,
     validationState: validation?.validationState,
     validationMessage: validation?.validationMessage,
+    probeStatus: probeSnapshot.status,
+    probeStartedAt: probeSnapshot.startedAt,
     probeResult,
   };
 }

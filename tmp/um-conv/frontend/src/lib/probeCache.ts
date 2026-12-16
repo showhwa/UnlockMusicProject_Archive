@@ -1,8 +1,11 @@
 import type { ProbeResult } from '~protocol';
 
+export type ExecutableProbeStatus = 'idle' | 'probing' | 'ready';
+
 export type ExecutableProbeSnapshot = {
-  status: 'idle' | 'probing' | 'ready';
+  status: ExecutableProbeStatus;
   result: ProbeResult | null;
+  startedAt?: number;
 };
 
 export type ProbeSnapshots = Record<string, ExecutableProbeSnapshot>;

@@ -9,3 +9,5 @@ build/
 tmp/
 out/
 /local
+.DS_Store
+*.syso

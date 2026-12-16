@@ -42,7 +42,7 @@ just bootstrap
 # 强制重建 build/：just force=true bootstrap
 ```
 
-[`scripts/bootstrap/main.go`](../scripts/bootstrap/main.go) 会调用 `wails3 generate build-assets` 生成 `build/`；若仓库根目录存在 `build.toml`，则会从中读取覆盖默认产品元信息的配置。
+[`scripts/bootstrap/main.go`](../scripts/bootstrap/main.go) 会调用 `wails3 generate build-assets` 生成 `build/`（若仓库根目录存在 `build.toml`，则会从中读取覆盖默认产品元信息的配置），并同步将 `app/assets/icon.{png,svg}` 写入 `build/appicon.png` 与 `build/appicon.icon`、生成平台图标及 macOS 访达本地化显示名称（`音乐解锁`，回退 `um-conv`）。
 
 ## 本地开发与绑定生成
 
@@ -103,7 +103,7 @@ just frontend
 just build        # 内部先执行 bootstrap，再调用 wails3 build
 ```
 
-[`Taskfile.yml`](../Taskfile.yml) 中的 `prepare:icon` 会调用 [`scripts/prepare-icon/main.go`](../scripts/prepare-icon/main.go) 将 `app/assets/icon.png` 写入 `build/appicon.png`。
+[`Taskfile.yml`](../Taskfile.yml) 中的 `prepare:icon` 会调用 [`scripts/prepare-icon/main.go`](../scripts/prepare-icon/main.go) 将 `app/assets/icon.png` 与 `app/assets/icon.svg` 写入 `build/appicon.png` 和 `build/appicon.icon`。
 
 如需从 `app/assets/icon.svg` 重新生成 `icon.png` 与 `icon.ico`：
 
@@ -111,27 +111,38 @@ just build        # 内部先执行 bootstrap，再调用 wails3 build
 just icons
 ```
 
-### 发布用 Windows 可执行文件（容器交叉编译）
+### 发布用跨平台构建（无 CGO）
 
-使用容器构建可避免将本机路径写入发布二进制，具体配方见 [`containers/win32-prod.Dockerfile`](../containers/win32-prod.Dockerfile) 与 [`scripts/build-prod-win32/main.go`](../scripts/build-prod-win32/main.go)：
+[`scripts/build-prod/main.go`](../scripts/build-prod/main.go) 统一负责各平台生产构建（均以 `CGO_ENABLED=0` 交叉编译，不打包压缩包），支持 `-os`（`windows` / `win64`、`darwin`、`linux`）、`-arch` 与 `-o`（指定输出目录，默认 `dist`）：
 
 ```bash
-just build-prod-win32
-# 默认使用 podman build --output type=local,dest=dist
-# Windows 下或指定 extract=true 时会自动采用 build -> create -> cp -> rm 导出：
-just extract=true build-prod-win32
-# 改用 Docker：
-just container=docker build-prod-win32
+# Windows (amd64) → dist/um-conv.exe
+just build-prod-win64
+
+# macOS (universal2: arm64 + amd64) → dist/um-conv.app + dist/使用说明.txt
+just build-prod-darwin
+# 指定架构（universal / arm64 / amd64）：
+just arch=arm64 build-prod-darwin
+# 指定输出目录：
+just out=dist/darwin build-prod-darwin
+
+# Linux (amd64 / arm64) → dist/linux/um-conv
+go run ./scripts/build-prod -os=linux -arch=amd64 -o dist/linux
 ```
 
-多阶段构建流程如下：
+各目标平台的构建行为如下：
 
-1. `bindings`（`golang:1.26-bookworm`）：安装 `wails3@v3.1.0`，生成 TypeScript bindings 与 `wails_windows_amd64.syso`（嵌入图标与 [`containers/windows.manifest`](../containers/windows.manifest)）。
-2. `frontend`（`node:22-bookworm`）：执行 `npm ci` 与 `npm run build`。
-3. `build`（`golang:1.26-bookworm`）：使用 `CGO_ENABLED=0 GOOS=windows GOARCH=amd64` 与 `-tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.AppVersion=… -X main.AppCommit=…"` 交叉编译。镜像构建上下文不含 `.git`，版本由宿主机在调用容器前算好，经 `APP_VERSION` / `APP_COMMIT` 两个 build-arg 传入。
-4. `artifacts`（`scratch`）：导出产物至 `dist/um-conv-windows-amd64.exe`。
+1. **前置生成**：若目标平台所需的 `build/` 脚手架缺失，自动执行 `go run ./scripts/bootstrap -force`（已存在且目标为 `darwin` 时仅刷新应用图标）；随后以 `CGO_ENABLED=0` 配合 `-f "-tags=purego"` 运行 `wails3 generate bindings -clean=true -time-type=Date -ts ./...`，并构建前端产物（`frontend/dist`）。
+2. **Windows**（`-tags production`）：使用 `wails3 generate syso` 结合 `app/assets/icon.ico`、`build/windows/wails.exe.manifest` 与 `build/windows/info.json` 在仓库根目录生成临时 `.syso` 文件（编译后自动清理），并以 `CGO_ENABLED=0`、`-trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.AppVersion=… -X main.AppCommit=…"` 编译输出 `um-conv.exe`。
+3. **macOS**（`-tags production,purego`）：分别交叉编译 `amd64` 与 `arm64` 并通过 `wails3 tool lipo` 合并为通用二进制（或单架构编译），组装 `um-conv.app`，并使用 `wails3 tool sign --identity -` 进行 ad-hoc 签名。
+4. **Linux**（`-tags production,purego`）：直接以 `CGO_ENABLED=0` 编译纯 Go 可执行文件 `um-conv`。
+5. **平台附加资源（`scripts/build-prod/assets/<system>`）**：构建完成后，若存在 `scripts/build-prod/assets/<system>`（例如 [`scripts/build-prod/assets/darwin/使用说明.txt`](../scripts/build-prod/assets/darwin/使用说明.txt)），将其内容递归拷贝至输出目录；若不存在则打印 `INFO` 日志并跳过。
 
-`just build-prod-win32` 与 CI 构建均通过 `git describe --tags --always --dirty` 和 `git rev-parse --short HEAD` 获取版本与提交号：
+`-frontend-only` 只生成 TypeScript bindings 并构建前端（`frontend/dist`），与目标平台无关，会忽略 `-os` / `-arch` / `-o`；`-skip-frontend` 跳过前端步骤，直接使用已有的 `frontend/dist`（缺失时报错），不再需要 `npm`。两者互斥，都不带时行为不变（本地开发照常使用）。
+
+CI（[`.gitea/workflows/build.yaml`](../.gitea/workflows/build.yaml)）分为两步：`build-frontend` 作业只执行一次：准备并缓存以 `CGO_ENABLED=0` 编译并用 `-trimpath -ldflags="-s -w"` 去除调试信息的 `wails3` CLI、下载 Go 模块，运行 `go run ./scripts/build-prod -frontend-only`，把 `frontend/dist` 作为 `frontend-dist` 产物上传；随后 `build-app` 矩阵作业（`windows`、`darwin`）恢复 `wails3` 缓存、下载 Go 模块，下载 `frontend-dist`，各自缓存本平台的 Go 编译缓存，并以 `-skip-frontend` 调用 `scripts/build-prod` 构建 `win64` 与 `darwin`。打包前将产物目录与文件时间戳统一设为当前 commit 时间（`touch -h -d`）：Windows 产物打包为可复现 `.zip`（`zip -9Xoy`），macOS 产物打包为可复现 `.tar.gz`（POSIX pax 格式，文件按名称排序、uid/gid 归零、仅保留 mtime、`gzip -9n`）。
+
+`just build-prod-*` 与 `scripts/build-prod` 均通过 `git describe --tags --always --dirty` 和 `git rev-parse --short HEAD` 获取版本与提交号：
 
 - 当前提交正好是 `v1.0.0`、短哈希是 `abcdef1` 时，写入 `v1.0.0` 与 `abcdef1`。
 - 比某个 tag 超前若干提交时，写入诸如 `v1.0.0-3-gabcdef1` 与短哈希；仓库尚无任何 tag 时，版本回退为短哈希。
@@ -154,5 +165,6 @@ just frontend               # 安装前端依赖、构建前端并刷新 binding
 just dev                    # 启动开发环境
 just build                  # 当前平台本机构建
 just icons                  # 从 icon.svg 重新生成 icon.png 与 icon.ico
-just build-prod-win32       # 容器交叉编译 Windows exe 到 dist/
+just build-prod-win64       # 交叉编译 Windows amd64 可执行文件到 dist/
+just build-prod-darwin      # 编译 macOS universal2 应用包与使用说明到 dist/
 ```

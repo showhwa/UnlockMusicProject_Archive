@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -27,33 +26,46 @@ func binExists(path string) bool {
 	return !info.IsDir()
 }
 
-// resolveBinPath finds given name in bin and $PATH.
+// resolveBinPath finds the given name in the platform search directories, then in $PATH.
 func resolveBinPath(name string) (string, error) {
 	suffix := ""
 	if runtime.GOOS == "windows" {
 		suffix = ".exe"
 	}
-	// Check for "<exe_dir>/bin/<defaultName>[.exe]" and "$PATH/<defaultName>[.exe]"
-	exe, err := os.Executable()
-	if err != nil {
-		return "", fmt.Errorf("获取可执行文件路径失败: %w", err)
-	}
-	binDir := filepath.Join(filepath.Dir(exe), "bin")
 	name = stripSuffixIgnoreCase(strings.TrimSpace(name), suffix) + suffix
-	binPath := filepath.Join(binDir, name)
-	slog.Debug("resolveBinPath:binExists", "binPath", binPath)
-	if binExists(binPath) {
-		return binPath, nil
-	}
-	resolved, err := exec.LookPath(name)
-	if err == nil {
-		return resolved, nil
-	}
-	slog.Error("resolveBinPath:lookPath", "name", name, "err", err)
-	return "", fmt.Errorf("bin 目录和 $PATH 中未找到可执行文件 %s", name)
+	return findInSearchDirs(CurrentSearchDirs(), name, runtime.GOOS, os.Stat)
 }
 
-// ResolveExecutable resolves a configured binary path (empty/name → bin dir + PATH; absolute → must exist).
+// findInSearchDirs looks for name in dirs.Extra first, then in dirs.Path.
+func findInSearchDirs(dirs SearchDirs, name, goos string, stat func(string) (os.FileInfo, error)) (string, error) {
+	for _, dir := range dirs.Extra {
+		candidate := filepath.Join(dir, name)
+		slog.Debug("resolveBinPath:extra", "candidate", candidate)
+		if info, err := stat(candidate); err == nil && !info.IsDir() {
+			return candidate, nil
+		}
+	}
+	for _, dir := range dirs.Path {
+		// A relative PATH entry would resolve against the working directory; skip it.
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		candidate := filepath.Join(dir, name)
+		info, err := stat(candidate)
+		if err != nil || info.IsDir() {
+			continue
+		}
+		// Like exec.LookPath, require an executable bit on Unix.
+		if goos != "windows" && info.Mode()&0o111 == 0 {
+			continue
+		}
+		return candidate, nil
+	}
+	slog.Error("resolveBinPath:notFound", "name", name, "extra", dirs.Extra, "path", dirs.Path)
+	return "", fmt.Errorf("查找目录和 PATH 目录中未找到可执行文件 %s", name)
+}
+
+// ResolveExecutable resolves a configured binary path (empty/name → search dirs + PATH; absolute → must exist).
 func ResolveExecutable(path, defaultName string) (string, error) {
 	return resolvePath(path, defaultName)
 }

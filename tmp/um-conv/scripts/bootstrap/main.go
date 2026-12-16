@@ -2,12 +2,16 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 
+	"git.um-react.app/um/um-conv/scripts/internal/iconstage"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -107,9 +111,214 @@ func main() {
 		fatalf("wails3 generate build-assets: %v", err)
 	}
 
+	fmt.Println(">> 生成应用图标…")
+	if err := iconstage.Stage(root); err != nil {
+		fatalf("stage icons: %v", err)
+	}
+	for _, rel := range []string{
+		filepath.Join("build", "darwin", "Assets.car"),
+		filepath.Join("build", "darwin", "icons.icns"),
+		filepath.Join("build", "windows", "icon.ico"),
+	} {
+		if err := os.Remove(filepath.Join(root, rel)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			fatalf("remove default %s: %v", rel, err)
+		}
+	}
+
+	iconCmd := exec.Command("wails3", "generate", "icons",
+		"-input", "build/appicon.png",
+		"-macfilename", "build/darwin/icons.icns",
+		"-windowsfilename", "build/windows/icon.ico",
+		"-iconcomposerinput", "build/appicon.icon",
+		"-macassetdir", "build/darwin",
+	)
+	iconCmd.Dir = root
+	iconCmd.Stdout = os.Stdout
+	iconCmd.Stderr = os.Stderr
+	if err := iconCmd.Run(); err != nil {
+		fatalf("wails3 generate icons: %v", err)
+	}
+
+	fmt.Println(">> 配置 macOS 本地化显示名称…")
+	if err := writeDarwinLocalizations(root, buildConfig.BinaryName); err != nil {
+		fatalf("write darwin localizations: %v", err)
+	}
+	_, assetsCarErr := os.Stat(filepath.Join(root, "build", "darwin", "Assets.car"))
+	hasAssetsCar := assetsCarErr == nil
+	for _, plistName := range []string{"Info.plist", "Info.dev.plist"} {
+		plistPath := filepath.Join(root, "build", "darwin", plistName)
+		if err := patchDarwinInfoPlistFile(plistPath, buildConfig.BinaryName, hasAssetsCar); err != nil {
+			fatalf("patch %s: %v", plistName, err)
+		}
+	}
+	if err := patchDarwinTaskfileFile(filepath.Join(root, "build", "darwin", "Taskfile.yml")); err != nil {
+		fatalf("patch build/darwin/Taskfile.yml: %v", err)
+	}
+
 	fmt.Println(">> 完成。接着可以：")
 	fmt.Println("   just dev")
-	fmt.Println("   just build-prod-win32")
+	fmt.Println("   just build-prod-win64")
+	fmt.Println("   just build-prod-darwin")
+}
+
+func writeDarwinLocalizations(root, fallbackName string) error {
+	locales := map[string]string{
+		"en":      fallbackName,
+		"zh-Hans": "音乐解锁",
+		"zh-Hant": "音乐解锁",
+	}
+	for locale, displayName := range locales {
+		dir := filepath.Join(root, "build", "darwin", locale+".lproj")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("mkdir %s: %w", dir, err)
+		}
+		content := fmt.Sprintf("\"CFBundleDisplayName\" = %q;\n\"CFBundleName\" = %q;\n", displayName, displayName)
+		if err := os.WriteFile(filepath.Join(dir, "InfoPlist.strings"), []byte(content), 0o644); err != nil {
+			return fmt.Errorf("write %s InfoPlist.strings: %w", locale, err)
+		}
+	}
+	return nil
+}
+
+func patchDarwinInfoPlistFile(path, bundleBaseName string, hasAssetsCar bool) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	patched, err := patchDarwinInfoPlist(string(raw), bundleBaseName, hasAssetsCar)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(patched), 0o644)
+}
+
+var (
+	rePlistStringKey = func(key string) *regexp.Regexp {
+		return regexp.MustCompile(`(?s)([ \t]*)<key>` + regexp.QuoteMeta(key) + `</key>\s*<string>.*?</string>`)
+	}
+	rePlistBoolKey = func(key string) *regexp.Regexp {
+		return regexp.MustCompile(`(?s)([ \t]*)<key>` + regexp.QuoteMeta(key) + `</key>\s*<(?:true|false)\s*/>`)
+	}
+	rePlistIconNameLine = regexp.MustCompile(`(?m)^[ \t]*<key>CFBundleIconName</key>\r?\n[ \t]*<string>.*?</string>\r?\n?`)
+)
+
+func patchDarwinInfoPlist(content, bundleBaseName string, hasAssetsCar bool) (string, error) {
+	if !strings.Contains(content, "</dict>") {
+		return "", fmt.Errorf("missing </dict> in Info.plist")
+	}
+
+	out := setPlistStringKey(content, "CFBundleName", bundleBaseName)
+	out = setPlistStringKey(out, "CFBundleDisplayName", bundleBaseName)
+	out = setPlistStringKey(out, "CFBundleDevelopmentRegion", "en")
+	out = setPlistBoolKey(out, "LSHasLocalizedDisplayName", true)
+
+	if !hasAssetsCar {
+		out = rePlistIconNameLine.ReplaceAllString(out, "")
+	}
+
+	return out, nil
+}
+
+func setPlistStringKey(content, key, value string) string {
+	re := rePlistStringKey(key)
+	if re.MatchString(content) {
+		return re.ReplaceAllStringFunc(content, func(match string) string {
+			sub := re.FindStringSubmatch(match)
+			indent := "        "
+			if len(sub) > 1 && sub[1] != "" {
+				indent = sub[1]
+			}
+			return fmt.Sprintf("%s<key>%s</key>\n%s    <string>%s</string>", indent, key, indent, escapeXML(value))
+		})
+	}
+	entry := fmt.Sprintf("        <key>%s</key>\n            <string>%s</string>\n", key, escapeXML(value))
+	return insertBeforeLastDictClose(content, entry)
+}
+
+func setPlistBoolKey(content, key string, value bool) string {
+	boolTag := "<false/>"
+	if value {
+		boolTag = "<true/>"
+	}
+	re := rePlistBoolKey(key)
+	if re.MatchString(content) {
+		return re.ReplaceAllStringFunc(content, func(match string) string {
+			sub := re.FindStringSubmatch(match)
+			indent := "        "
+			if len(sub) > 1 && sub[1] != "" {
+				indent = sub[1]
+			}
+			return fmt.Sprintf("%s<key>%s</key>\n%s    %s", indent, key, indent, boolTag)
+		})
+	}
+	entry := fmt.Sprintf("        <key>%s</key>\n            %s\n", key, boolTag)
+	return insertBeforeLastDictClose(content, entry)
+}
+
+func insertBeforeLastDictClose(content, entry string) string {
+	idx := strings.LastIndex(content, "</dict>")
+	if idx < 0 {
+		return content
+	}
+	lineStart := strings.LastIndex(content[:idx], "\n") + 1
+	return content[:lineStart] + entry + content[lineStart:]
+}
+
+func escapeXML(s string) string {
+	replacer := strings.NewReplacer(
+		"&", "&amp;",
+		"<", "&lt;",
+		">", "&gt;",
+	)
+	return replacer.Replace(s)
+}
+
+func patchDarwinTaskfileFile(path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	patched, err := patchDarwinTaskfile(string(raw))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(patched), 0o644)
+}
+
+func patchDarwinTaskfile(content string) (string, error) {
+	if strings.Contains(content, "for lproj in build/darwin/*.lproj") {
+		return content, nil
+	}
+
+	const prodAnchor = `      - task: '{{if eq OS "darwin"}}codesign:adhoc{{else}}codesign:skip{{end}}'`
+	const prodInsert = `      - |
+          for lproj in build/darwin/*.lproj; do
+            if [ -d "$lproj" ]; then
+              cp -R "$lproj" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources/"
+            fi
+          done
+` + prodAnchor
+
+	if !strings.Contains(content, prodAnchor) {
+		return "", fmt.Errorf("missing create:app:bundle anchor in darwin Taskfile.yml")
+	}
+	out := strings.Replace(content, prodAnchor, prodInsert, 1)
+
+	const devAnchor = `      - xattr -cr "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"`
+	const devInsert = `      - |
+          for lproj in build/darwin/*.lproj; do
+            if [ -d "$lproj" ]; then
+              cp -R "$lproj" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Resources/"
+            fi
+          done
+` + devAnchor
+
+	if !strings.Contains(out, devAnchor) {
+		return "", fmt.Errorf("missing run anchor in darwin Taskfile.yml")
+	}
+	out = strings.Replace(out, devAnchor, devInsert, 1)
+
+	return out, nil
 }
 
 func fatalf(format string, args ...any) {

@@ -1,6 +1,7 @@
-import { Field, Option, Switch } from '@fluentui/react-components';
+import { Field, Option, Switch, makeStyles } from '@fluentui/react-components';
 import { Dropdown } from '@/components/Dropdown';
 import { DropdownOptionLabel } from '@/components/DropdownOptionLabel';
+import { InfoTip } from '@/components/InfoTip';
 import { useSetting } from '@/hooks/useConvertStore';
 import { useOptimisticSetting } from '@/hooks/useOptimisticSetting';
 import { AAC_ENCODERS, OGG_ENCODERS } from '@/settings/labels';
@@ -8,14 +9,22 @@ import { AACEncoder, OGGEncoder } from '~protocol';
 import { FFmpegField } from './FFmpegField';
 import { SettingsSection } from './SettingsSection';
 
+const useStyles = makeStyles({
+  vbrRow: {
+    display: 'flex',
+    alignItems: 'center',
+  },
+});
+
 export function FFmpegSettingsSection() {
+  const styles = useStyles();
   const aacEncoder = useOptimisticSetting(
     useSetting((settings) => settings.ffmpeg.aacEncoder),
     (value) => ({ ffmpeg: { aacEncoder: value } }),
   );
-  const aacFdkWithVBR = useOptimisticSetting(
-    useSetting((settings) => settings.ffmpeg.aacFdkWithVBR),
-    (value) => ({ ffmpeg: { aacFdkWithVBR: value } }),
+  const aacWithVBR = useOptimisticSetting(
+    useSetting((settings) => settings.ffmpeg.aacWithVBR),
+    (value) => ({ ffmpeg: { aacWithVBR: value } }),
   );
   const oggEncoder = useOptimisticSetting(
     useSetting((settings) => settings.ffmpeg.oggEncoder),
@@ -42,11 +51,16 @@ export function FFmpegSettingsSection() {
         </Dropdown>
       </Field>
 
-      <Switch
-        label="FDK 编码器：使用动态码率 (VBR)"
-        checked={aacFdkWithVBR.value}
-        onChange={(_, data) => void aacFdkWithVBR.commit(Boolean(data.checked))}
-      />
+      <div className={styles.vbrRow}>
+        <Switch
+          label="AAC: 使用动态码率 (VBR)"
+          checked={aacWithVBR.value}
+          onChange={(_, data) => void aacWithVBR.commit(Boolean(data.checked))}
+        />
+        <InfoTip label="动态码率 (VBR) 说明">
+          该设置对 FFmpeg 实现的 aac 编码器无效，仅在使用 aac_at 或 libfdk_aac 时生效。
+        </InfoTip>
+      </div>
 
       <Field label="OGG 编码器" hint="注意：苹果设备原生不支持 ogg 格式，需使用第三方播放器。">
         <Dropdown

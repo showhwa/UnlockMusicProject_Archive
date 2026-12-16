@@ -85,7 +85,7 @@ export function DecryptCoreSettingsSection() {
         QQ 音乐
       </Subtitle2>
       <ExecutablePathField
-        label="Windows 平台的 MMKV 密钥提取工具"
+        label="Windows/Mac 平台的 MMKV 密钥提取工具"
         dropTargetId={DropTargetIds.pathQmpc}
         hint={
           <>

@@ -34,9 +34,6 @@ um-conv/
 │       ├── adbkeys/              # 多设备 ADB root 文件拉取与密钥表合并
 │       ├── fileopen/             # 跨平台调用系统默认程序打开文件或在文件管理器中定位文件
 │       └── ...                   # 跨平台辅助（如 Windows 隐藏子进程控制台窗口并设置 IDLE_PRIORITY_CLASS）
-├── containers/
-│   ├── win32-prod.Dockerfile     # Windows 生产包多阶段交叉编译镜像定义
-│   └── windows.manifest          # Windows 应用清单
 ├── docs/                         # 开发者文档
 ├── frontend/
 │   ├── AGENTS.md                 # 前端开发规范
@@ -55,7 +52,7 @@ um-conv/
 ├── scripts/
 │   ├── adb-dump/                 # 调试脚本：通过 ADB 从已 root 设备拉取并检查酷狗 / 酷我 / QQ 音乐密钥数据
 │   ├── bootstrap/                # 生成 gitignore 的 build/ 脚手架
-│   ├── build-prod-win32/         # 调用 Podman/Docker 交叉编译并提取产物到 dist/
+│   ├── build-prod/               # 无 CGO 跨平台生产构建脚本（支持 Windows / macOS / Linux）
 │   └── prepare-icon/             # 将 app/assets/icon.png 复制到 build/appicon.png
 └── build/                        # 本地生成，不入库（.gitignore）
 ```
@@ -74,7 +71,8 @@ um-conv/
 
 - [`app/probe/resolve.go`](../app/probe/resolve.go) 统一处理外部可执行文件解析：
   - 若配置值为绝对路径，则直接校验该文件是否存在且非目录；
-  - 若留空或仅提供名称，则依次查找应用可执行文件同级的 `bin/` 目录（Windows 自动补全 `.exe`）与系统 `PATH`。
+  - 若留空或仅提供名称，则先依次查找各平台的查找目录（Windows 自动补全 `.exe`），再查找系统 `PATH`；查找目录由 [`app/probe/searchdirs.go`](../app/probe/searchdirs.go) 的 `SearchDirs`（`Extra` 为 PATH 以外的目录，`Path` 为 PATH 拆分结果）给出，具体目录见 README「外部工具」。
+- 设置页「帮助」通过 `SettingsService.GetToolSearchDirs` 获取查找目录（含目录是否存在）与 PATH 目录，并用 `OpenToolSearchDir` 在文件管理器中打开（仅限当前查找列表内的目录）。
 - 设置页通过 `SettingsService.ProbeExecutable` 探测 `ffmpeg`（包含版本与可用音频编码器列表）、`um_cli_rs`、`qmpc-mmkv-cli` 和 `adb`。
 
 ### 原生文件拖放

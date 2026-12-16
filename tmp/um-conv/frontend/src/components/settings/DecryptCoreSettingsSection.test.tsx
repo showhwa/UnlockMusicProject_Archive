@@ -82,4 +82,9 @@ describe('DecryptCoreSettingsSection', () => {
     expect(screen.getByText(/QQ 音乐和酷狗音乐/)).toBeTruthy();
     expect(screen.queryByText(/酷我/)).toBeNull();
   });
+
+  it('labels qmpc-mmkv-cli for Windows/Mac', () => {
+    renderSection(false);
+    expect(screen.getByText('Windows/Mac 平台的 MMKV 密钥提取工具')).toBeTruthy();
+  });
 });

@@ -209,4 +209,3 @@ int main(int argc, char* argv[]) {
   CHECK(test_robustness() == 0);
   return 0;
 }
-

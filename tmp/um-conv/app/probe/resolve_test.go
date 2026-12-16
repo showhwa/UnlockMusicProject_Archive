@@ -95,3 +95,72 @@ func TestResolvePathWindowsStylePaths(t *testing.T) {
 		t.Errorf("backslash abs path: err = %v, want not-exist error", err)
 	}
 }
+
+func writeBin(t *testing.T, dir, name string, mode os.FileMode) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte("x"), mode); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestFindInSearchDirsPrefersExtraOverPath(t *testing.T) {
+	root := t.TempDir()
+	extraA := filepath.Join(root, "extraA")
+	extraB := filepath.Join(root, "extraB")
+	pathDir := filepath.Join(root, "path")
+	wantB := writeBin(t, extraB, "tool", 0o755)
+	writeBin(t, pathDir, "tool", 0o755)
+
+	dirs := SearchDirs{Extra: []string{extraA, extraB}, Path: []string{pathDir}}
+	got, err := findInSearchDirs(dirs, "tool", "linux", os.Stat)
+	if err != nil || got != wantB {
+		t.Fatalf("got %q, %v; want %q", got, err, wantB)
+	}
+}
+
+func TestFindInSearchDirsFallsBackToPathInOrder(t *testing.T) {
+	root := t.TempDir()
+	first := filepath.Join(root, "first")
+	second := filepath.Join(root, "second")
+	third := filepath.Join(root, "third")
+	if err := os.MkdirAll(first, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wantSecond := writeBin(t, second, "tool", 0o755)
+	writeBin(t, third, "tool", 0o755)
+
+	dirs := SearchDirs{Extra: []string{filepath.Join(root, "missing")}, Path: []string{first, second, third}}
+	got, err := findInSearchDirs(dirs, "tool", "linux", os.Stat)
+	if err != nil || got != wantSecond {
+		t.Fatalf("got %q, %v; want %q", got, err, wantSecond)
+	}
+}
+
+func TestFindInSearchDirsPathNeedsExecutableBitOnUnix(t *testing.T) {
+	root := t.TempDir()
+	writeBin(t, root, "tool", 0o644)
+	dirs := SearchDirs{Path: []string{root}}
+	if _, err := findInSearchDirs(dirs, "tool", "linux", os.Stat); err == nil {
+		t.Fatal("expected non-executable file in PATH to be skipped")
+	}
+	if _, err := findInSearchDirs(dirs, "tool", "windows", os.Stat); err != nil {
+		t.Fatalf("windows has no executable bit: %v", err)
+	}
+}
+
+func TestFindInSearchDirsSkipsDirectoriesAndRelativePathEntries(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "tool"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dirs := SearchDirs{Extra: []string{root}, Path: []string{"relative/dir", "."}}
+	_, err := findInSearchDirs(dirs, "tool", "linux", os.Stat)
+	if err == nil || !strings.Contains(err.Error(), "未找到可执行文件 tool") {
+		t.Fatalf("err = %v, want not-found error", err)
+	}
+}

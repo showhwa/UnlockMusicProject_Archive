@@ -230,6 +230,58 @@ describe('useExecutablePathProbe', () => {
     expect(probe).toHaveBeenCalledTimes(1);
   });
 
+  it('exposes probing and idle states without stale probe results', async () => {
+    const resolvers: Array<(result: ProbeResult) => void> = [];
+    const probe = vi.fn(() => new Promise<ProbeResult>((resolve) => resolvers.push(resolve)));
+    const store = createConvertStore(
+      fakeApi({ ProbeExecutable: probe as unknown as ConvertApi['ProbeExecutable'] }),
+    );
+    const patchPath = vi.fn(async () => true);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ConvertProvider store={store}>{children}</ConvertProvider>
+    );
+
+    const { result } = renderHook(
+      () =>
+        useExecutablePathProbe({
+          exe: 'ffmpeg',
+          persistedPath: 'C:/ffmpeg.exe',
+          patchPath,
+          debounceMs: 60_000,
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(probe).toHaveBeenCalledTimes(1));
+    expect(result.current.probeStatus).toBe('probing');
+    expect(typeof result.current.probeStartedAt).toBe('number');
+    expect(result.current.probeResult).toBeUndefined();
+    expect(result.current.validationMessage).toBeUndefined();
+
+    act(() => resolvers[0](new ProbeResult({ ok: true, version: '7.0' })));
+    await waitFor(() => expect(result.current.probeStatus).toBe('ready'));
+    expect(result.current.probeResult?.version).toBe('7.0');
+    expect(result.current.probeStartedAt).toBeUndefined();
+
+    // Typing an unprobed draft path before debounce fires should show idle.
+    act(() => result.current.onValueChange('D:/unprobed.exe'));
+    expect(result.current.probeStatus).toBe('idle');
+    expect(result.current.probeResult).toBeUndefined();
+    expect(result.current.validationMessage).toBeUndefined();
+
+    // Re-applying the already-ready path transitions to probing and clears stale result.
+    act(() => result.current.applyPath('C:/ffmpeg.exe'));
+    await waitFor(() => expect(probe).toHaveBeenCalledTimes(2));
+    expect(result.current.probeStatus).toBe('probing');
+    expect(typeof result.current.probeStartedAt).toBe('number');
+    expect(result.current.probeResult).toBeUndefined();
+    expect(result.current.validationMessage).toBeUndefined();
+
+    act(() => resolvers[1](new ProbeResult({ ok: true, version: '8.0' })));
+    await waitFor(() => expect(result.current.probeStatus).toBe('ready'));
+    expect(result.current.probeResult?.version).toBe('8.0');
+  });
+
   it('only rolls back the draft for the latest failed commit', async () => {
     const patches: Array<(ok: boolean) => void> = [];
     const patchPath = vi.fn(() => new Promise<boolean>((resolve) => patches.push(resolve)));

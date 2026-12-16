@@ -13,7 +13,11 @@ func (f *FFmpeg) GetProfileEncoderCodec(profile *protocol.OutputProfile) (codec 
 		codec = "libmp3lame"
 	case protocol.FormatM4A:
 		if !f.settings.FFmpeg.AACEncoder.IsSet() {
-			return f.SelectEncoder(string(protocol.AACEncoderFDK), string(protocol.AACEncoderAAC))
+			return f.SelectEncoder(
+				string(protocol.AACEncoderAT),
+				string(protocol.AACEncoderFDK),
+				string(protocol.AACEncoderAAC),
+			)
 		}
 		codec = string(f.settings.FFmpeg.AACEncoder)
 	case protocol.FormatWAV:
@@ -99,13 +103,22 @@ func (f *FFmpeg) GetExtraConvertArgs(profile *protocol.OutputProfile, coverMap s
 	case protocol.FormatM4A:
 		args = append(args, "-movflags", "+faststart")
 		args = append(args, "-map", coverMap, "-c:v", "copy", "-disposition:v", "attached_pic")
-		if protocol.AACEncoder(codec) == protocol.AACEncoderFDK && f.settings.FFmpeg.AACFdkWithVBR {
-			vbr := selectAudioQuality(f.settings.AudioQuality, 5, 4, 3)
-			args = append(args, "-vbr", fmt.Sprintf("%d", vbr))
-		} else {
-			bitrate := selectAudioQuality(f.settings.AudioQuality, 256, 192, 128)
-			args = append(args, "-b:a", fmt.Sprintf("%dk", bitrate))
+		if f.settings.FFmpeg.AACWithVBR {
+			switch protocol.AACEncoder(codec) {
+			case protocol.AACEncoderFDK:
+				vbr := selectAudioQuality(f.settings.AudioQuality, 5, 4, 3)
+				args = append(args, "-vbr", strconv.Itoa(vbr))
+				return
+			case protocol.AACEncoderAT:
+				// FFmpeg maps -q:a (0..14) to AudioToolbox's 127 - q*9 scale:
+				// 1 (118, ~256k), 3 (100, ~195k), 6 (73, ~134k).
+				q := selectAudioQuality(f.settings.AudioQuality, 1, 3, 6)
+				args = append(args, "-aac_at_mode", "vbr", "-q:a", strconv.Itoa(q))
+				return
+			}
 		}
+		bitrate := selectAudioQuality(f.settings.AudioQuality, 256, 192, 128)
+		args = append(args, "-b:a", fmt.Sprintf("%dk", bitrate))
 	}
 	return
 }

@@ -9,6 +9,7 @@ import { AACEncoder, OGGEncoder } from '~protocol';
 
 /** Encoders we care about for settings / hint display. */
 const FEATURED_ENCODERS = [
+  AACEncoder.AACEncoderAT,
   AACEncoder.AACEncoderFDK,
   AACEncoder.AACEncoderAAC,
   OGGEncoder.OGGEncoderOpus,
@@ -121,6 +122,7 @@ export function FFmpegField() {
         ) : undefined
       }
       placeholder="留空则自动查找"
+      probeResult={probe}
       {...field}
     />
   );

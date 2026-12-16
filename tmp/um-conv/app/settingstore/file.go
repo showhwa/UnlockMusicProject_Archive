@@ -24,8 +24,8 @@ func LoadFile(path string, knownFormats map[string]struct{}) protocol.Settings {
 	}
 
 	s := defaults
-	// Read the legacy key when the new key is absent. An explicitly empty
-	// new value still takes precedence and enables executable discovery.
+	// Read legacy keys when new keys are absent. An explicitly empty or false
+	// new value still takes precedence.
 	input := struct {
 		*protocol.Settings
 		Binaries struct {
@@ -33,8 +33,14 @@ func LoadFile(path string, knownFormats map[string]struct{}) protocol.Settings {
 			UmCliRs    *string `toml:"um_cli_rs"`
 			LegacyPath string  `toml:"um_cli"`
 		} `toml:"bin"`
+		FFmpeg struct {
+			protocol.FFmpegSettings
+			AACWithVBR       *bool `toml:"aac_with_vbr"`
+			LegacyFdkWithVBR *bool `toml:"aac_fdk_with_vbr"`
+		} `toml:"ffmpeg"`
 	}{Settings: &s}
 	input.Binaries.BinariesSettings = s.Binaries
+	input.FFmpeg.FFmpegSettings = s.FFmpeg
 	if err := toml.Unmarshal(data, &input); err != nil {
 		slog.Warn("settings: parse failed, using defaults", "path", path, "err", err)
 		return defaults
@@ -44,6 +50,12 @@ func LoadFile(path string, knownFormats map[string]struct{}) protocol.Settings {
 		s.Binaries.UmCliRs = *input.Binaries.UmCliRs
 	} else {
 		s.Binaries.UmCliRs = input.Binaries.LegacyPath
+	}
+	s.FFmpeg = input.FFmpeg.FFmpegSettings
+	if input.FFmpeg.AACWithVBR != nil {
+		s.FFmpeg.AACWithVBR = *input.FFmpeg.AACWithVBR
+	} else if input.FFmpeg.LegacyFdkWithVBR != nil {
+		s.FFmpeg.AACWithVBR = *input.FFmpeg.LegacyFdkWithVBR
 	}
 	protocol.RepairSettings(&s, defaults, knownFormats)
 	return s

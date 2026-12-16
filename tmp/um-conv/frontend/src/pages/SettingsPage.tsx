@@ -5,6 +5,7 @@ import { AboutSettingsSection } from '@/components/settings/AboutSettingsSection
 import { AdvancedSettingsSection } from '@/components/settings/AdvancedSettingsSection';
 import { DecryptCoreSettingsSection } from '@/components/settings/DecryptCoreSettingsSection';
 import { FFmpegSettingsSection } from '@/components/settings/FFmpegSettingsSection';
+import { HelpSettingsSection } from '@/components/settings/HelpSettingsSection';
 import { GeneralSettingsSection } from '@/components/settings/GeneralSettingsSection';
 import { SettingsNav } from '@/components/settings/SettingsNav';
 import { useSectionScrollSpy } from '@/hooks/useSectionScrollSpy';
@@ -91,6 +92,7 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
           <FFmpegSettingsSection />
           <DecryptCoreSettingsSection />
           <AdvancedSettingsSection />
+          <HelpSettingsSection />
           <AboutSettingsSection />
         </div>
       </div>

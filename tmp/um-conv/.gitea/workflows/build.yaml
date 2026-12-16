@@ -1,0 +1,243 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "*"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-frontend:
+    name: build-frontend
+    runs-on: ubuntu-latest
+    outputs:
+      wails_version: ${{ steps.wails.outputs.version }}
+      wails_dir: ${{ steps.wails.outputs.dir }}
+      wails_key: ${{ steps.wails.outputs.key }}
+    env:
+      CGO_ENABLED: "0"
+      WAILS_MCP_CHILD: "1"
+      WAILS_PUREGO: "1"
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Resolve wails3 version
+        id: wails
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(awk '$1 == "github.com/wailsapp/wails/v3" {print $2; exit}' go.mod)"
+          test -n "${version}"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "dir=${HOME}/.cache/wails3-bin/${version}" >> "${GITHUB_OUTPUT}"
+          echo "key=wails3-bin-${RUNNER_OS}-${RUNNER_ARCH}-${version}-stripped" >> "${GITHUB_OUTPUT}"
+
+      - name: Cache wails3 CLI
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.wails.outputs.dir }}
+          key: ${{ steps.wails.outputs.key }}
+
+      - name: Prepare wails3 CLI
+        shell: bash
+        env:
+          WAILS_VERSION: ${{ steps.wails.outputs.version }}
+          WAILS_BIN_DIR: ${{ steps.wails.outputs.dir }}
+        run: |
+          set -euo pipefail
+          if [ -x "${WAILS_BIN_DIR}/wails3" ]; then
+            echo ">> wails3 cache hit: ${WAILS_VERSION}"
+          else
+            echo ">> wails3 cache miss, building wails3@${WAILS_VERSION}"
+            mkdir -p "${WAILS_BIN_DIR}"
+            CGO_ENABLED=0 GOBIN="${WAILS_BIN_DIR}" go install -trimpath -ldflags="-s -w" "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}"
+          fi
+          echo "${WAILS_BIN_DIR}" >> "${GITHUB_PATH}"
+
+      - name: Download Go modules
+        run: go mod download
+
+      - name: Build frontend
+        run: go run ./scripts/build-prod -frontend-only
+
+      - name: Upload frontend build
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 1
+          if-no-files-found: error
+
+  build-app:
+    name: build-app-${{ matrix.goos }}
+    needs: build-frontend
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: windows
+            goarch: amd64
+            artifact: um-conv-windows-amd64.zip
+          - goos: darwin
+            goarch: universal
+            artifact: um-conv-darwin-universal2.tar.gz
+    env:
+      CGO_ENABLED: "0"
+      WAILS_MCP_CHILD: "1"
+      WAILS_PUREGO: "1"
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Download Go modules
+        run: go mod download
+
+      - name: Cache Go build cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.goos }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-${{ matrix.goos }}-
+
+      - name: Restore wails3 CLI
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ needs.build-frontend.outputs.wails_dir }}
+          key: ${{ needs.build-frontend.outputs.wails_key }}
+
+      - name: Add wails3 CLI to PATH
+        shell: bash
+        env:
+          WAILS_BIN_DIR: ${{ needs.build-frontend.outputs.wails_dir }}
+        run: |
+          set -euo pipefail
+          if [ ! -x "${WAILS_BIN_DIR}/wails3" ]; then
+            echo "::error::wails3 not found in ${WAILS_BIN_DIR}; the build-frontend job should have cached it"
+            exit 1
+          fi
+          echo "${WAILS_BIN_DIR}" >> "${GITHUB_PATH}"
+
+      - name: Download frontend build
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Build
+        shell: bash
+        env:
+          GOOS_TARGET: ${{ matrix.goos }}
+          GOARCH_TARGET: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          if [ "${GOOS_TARGET}" = "windows" ]; then
+            go run ./scripts/build-prod -skip-frontend -os=windows -arch="${GOARCH_TARGET}" -o dist
+            test -f dist/um-conv.exe
+          else
+            go run ./scripts/build-prod -skip-frontend -os=darwin -arch="${GOARCH_TARGET}" -o dist/um-conv-darwin-universal2
+            test -f dist/um-conv-darwin-universal2/um-conv.app/Contents/MacOS/um-conv
+            test -x dist/um-conv-darwin-universal2/um-conv.app/Contents/MacOS/um-conv
+            test -f dist/um-conv-darwin-universal2/使用说明.txt
+          fi
+
+      - name: Package
+        shell: bash
+        env:
+          TZ: UTC
+          LANG: C.UTF-8
+          LC_COLLATE: C
+          LC_ALL: ""
+          GOOS_TARGET: ${{ matrix.goos }}
+          ARTIFACT: ${{ matrix.artifact }}
+        run: |
+          set -euo pipefail
+          GIT_COMMIT_TIMESTAMP="$(git show -s --format=%ct "${GITHUB_SHA:-HEAD}")"
+          rm -f "${ARTIFACT}"
+          if [ "${GOOS_TARGET}" = "windows" ]; then
+            chmod 0755 dist/um-conv.exe
+          fi
+          pushd dist/
+          find . -mindepth 1 -exec touch -h -d "@${GIT_COMMIT_TIMESTAMP}" {} +
+          if [ "${GOOS_TARGET}" = "windows" ]; then
+            find . -mindepth 1 | sort | zip -9Xoy -@ "../${ARTIFACT}"
+          else
+            tar \
+              --format=posix \
+              --sort=name \
+              --mtime="@${GIT_COMMIT_TIMESTAMP}" \
+              --owner=0 \
+              --group=0 \
+              --numeric-owner \
+              --pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime \
+              -cf - um-conv-darwin-universal2 \
+              | gzip -9n > "../${ARTIFACT}"
+          fi
+          popd
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}
+          archive: false
+
+  release:
+    needs: [build-app]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release packages
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: um-conv-*
+          skip-decompress: true
+          merge-multiple: true
+
+      - name: Create Draft Release
+        uses: akkuman/gitea-release-action@v1
+        with:
+          draft: true
+          files: dist/*
+          body: |
+            上个版本：[v0.0.0](${{ github.server_url }}/${{ github.repository }}/releases/tag/v0.0.0)
+
+            ## 🐛 修正
+
+            - 修正内容
+
+            ## ✨ 新增
+
+            - 新增内容
+
+            ## 🔧 维护
+
+            - 维护内容

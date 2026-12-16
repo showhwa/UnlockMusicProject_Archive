@@ -2,6 +2,7 @@ package qmc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -57,13 +58,16 @@ func (a *QMPCAlgo) Decrypt(src string, dest string, settings *protocol.Settings)
 	if activeSettings == nil {
 		return protocol.DecryptResult{}, errMissingSettings
 	}
-	ekey, err := a.getEKey(activeSettings, src)
+	ekey, fallbackErr, err := a.resolveEKey(activeSettings, src)
 	if err != nil {
 		slog.Error("failed to get ekey", "src", src, "error", err)
 		return protocol.DecryptResult{}, fmt.Errorf("umc_rs: failed to get ekey: %w", err)
 	}
 
 	if err := a.decryptFileWithEKey(activeSettings, src, dest, ekey); err != nil {
+		if fallbackErr != nil && a.ctx.Err() == nil {
+			return protocol.DecryptResult{}, errors.Join(fallbackErr, err)
+		}
 		return protocol.DecryptResult{}, err
 	}
 	return protocol.DecryptResult{AudioPath: dest}, nil

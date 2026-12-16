@@ -1,7 +1,7 @@
 project(
     'qmpc-mmkv',
     'c',
-    version: '1.0.5',
+    version: files('VERSION'),
     meson_version: '>=1.3.0',
     default_options: [
         'c_std=c23,c2x',
@@ -60,6 +60,3 @@ endif
 
 subdir('libqmpc')
 subdir('qmpc-mmkv-cli')
-if host_machine.system() == 'windows'
-    subdir('qmpc-mmkv-gui')
-endif

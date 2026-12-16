@@ -68,7 +68,7 @@ describe('convert store', () => {
       ffmpeg: {
         path: 'ffmpeg',
         aacEncoder: AACEncoder.AACEncoderAuto,
-        aacFdkWithVBR: true,
+        aacWithVBR: true,
         oggEncoder: OGGEncoder.OGGEncoderAuto,
       },
     });
@@ -198,6 +198,11 @@ describe('convert store', () => {
     const first = store.getState().requestProbe('ffmpeg', 'C:/ffmpeg.exe', true);
     const second = store.getState().requestProbe('ffmpeg', 'C:/ffmpeg.exe', true);
     expect(probe).toHaveBeenCalledTimes(1);
+
+    const [pending] = Object.values(store.getState().probes);
+    expect(pending.status).toBe('probing');
+    expect(typeof pending.startedAt).toBe('number');
+
     resolve(new ProbeResult({ ok: true, version: '7.0' }));
     await Promise.all([first, second]);
 
@@ -207,6 +212,7 @@ describe('convert store', () => {
       status: 'ready',
       result: expect.objectContaining({ ok: true, version: '7.0' }),
     });
+    expect(entries[0].startedAt).toBeUndefined();
   });
 
   it('opens log and config files and returns errors without setting commandError', async () => {

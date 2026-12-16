@@ -38,11 +38,10 @@ RUN meson setup build-macos-arm64 --cross-file toolchains/macos-arm64.ini \
        -Dcommit="$COMMIT" \
     && meson compile -C build-macos-x86_64 \
     && mkdir /out \
-    && cp build-macos-arm64/qmpc-mmkv-cli/qmpc-mmkv-cli /out/qmpc-mmkv-cli-darwin-arm64 \
-    && cp build-macos-x86_64/qmpc-mmkv-cli/qmpc-mmkv-cli /out/qmpc-mmkv-cli-darwin-x86_64 \
     && LIPO=$(command -v llvm-lipo || command -v llvm-lipo-19) \
-    && "$LIPO" -create -output /out/qmpc-mmkv-cli-darwin \
-       /out/qmpc-mmkv-cli-darwin-arm64 /out/qmpc-mmkv-cli-darwin-x86_64
+    && "$LIPO" -create -output /out/qmpc-mmkv-cli \
+       build-macos-arm64/qmpc-mmkv-cli/qmpc-mmkv-cli \
+       build-macos-x86_64/qmpc-mmkv-cli/qmpc-mmkv-cli
 
 FROM scratch AS artifacts
 COPY --from=build /out/ /

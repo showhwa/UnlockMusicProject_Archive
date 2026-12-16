@@ -38,7 +38,7 @@ delete_source_after_convert = true
 
 [ffmpeg]
 aac_encoder = "x"
-aac_fdk_with_vbr = true
+aac_with_vbr = true
 `
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
@@ -63,8 +63,8 @@ aac_fdk_with_vbr = true
 	if got.FFmpeg.AACEncoder != def.FFmpeg.AACEncoder {
 		t.Fatalf("aacEncoder=%q", got.FFmpeg.AACEncoder)
 	}
-	if !got.FFmpeg.AACFdkWithVBR {
-		t.Fatal("aacFdkWithVBR should stay true")
+	if !got.FFmpeg.AACWithVBR {
+		t.Fatal("aacWithVBR should stay true")
 	}
 	if got.FFmpeg.OGGEncoder != def.FFmpeg.OGGEncoder {
 		t.Fatalf("oggEncoder=%q", got.FFmpeg.OGGEncoder)
@@ -95,7 +95,7 @@ func TestSaveAndLoad_RoundTrip(t *testing.T) {
 	src.AudioQuality = protocol.AudioQualityMedium
 	src.DeleteSourceAfterConvert = true
 	src.ExistingOutputMode = protocol.ExistingOutputOverwrite
-	src.FFmpeg.AACFdkWithVBR = true
+	src.FFmpeg.AACWithVBR = true
 	src.Binaries.UmCliRs = "um.exe"
 	src.Binaries.QmpcMmkvCli = "qmpc.exe"
 	src.EnableParallel = false
@@ -108,7 +108,7 @@ func TestSaveAndLoad_RoundTrip(t *testing.T) {
 	if got.OutputFormat != "flac" || got.AudioQuality != protocol.AudioQualityMedium {
 		t.Fatalf("got %+v", got)
 	}
-	if !got.DeleteSourceAfterConvert || !got.FFmpeg.AACFdkWithVBR {
+	if !got.DeleteSourceAfterConvert || !got.FFmpeg.AACWithVBR {
 		t.Fatalf("got %+v", got)
 	}
 	if got.ExistingOutputMode != protocol.ExistingOutputOverwrite {
@@ -142,6 +142,58 @@ func TestLoadFile_LegacyUmCliPath(t *testing.T) {
 			got := LoadFile(path, testFormatIDs())
 			if got.Binaries.UmCliRs != tt.want {
 				t.Fatalf("binary path = %q, want %q", got.Binaries.UmCliRs, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadFile_LegacyAACFdkWithVBR(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		want    bool
+	}{
+		{
+			name:    "neither key keeps default true",
+			content: "[ffmpeg]\naac_encoder = \"aac_at\"\n",
+			want:    true,
+		},
+		{
+			name: "legacy false only preserves sibling ffmpeg fields",
+			content: `[ffmpeg]
+aac_encoder = "aac_at"
+aac_fdk_with_vbr = false
+`,
+			want: false,
+		},
+		{
+			name:    "legacy true only",
+			content: "[ffmpeg]\naac_fdk_with_vbr = true\n",
+			want:    true,
+		},
+		{
+			name:    "new false wins over legacy true",
+			content: "[ffmpeg]\naac_fdk_with_vbr = true\naac_with_vbr = false\n",
+			want:    false,
+		},
+		{
+			name:    "new true wins over legacy false",
+			content: "[ffmpeg]\naac_fdk_with_vbr = false\naac_with_vbr = true\n",
+			want:    true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "um-conv.toml")
+			if err := os.WriteFile(path, []byte(tt.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			got := LoadFile(path, testFormatIDs())
+			if got.FFmpeg.AACWithVBR != tt.want {
+				t.Fatalf("AACWithVBR = %v, want %v", got.FFmpeg.AACWithVBR, tt.want)
+			}
+			if tt.name == "legacy false only preserves sibling ffmpeg fields" && got.FFmpeg.AACEncoder != protocol.AACEncoderAT {
+				t.Fatalf("AACEncoder = %q, want %q", got.FFmpeg.AACEncoder, protocol.AACEncoderAT)
 			}
 		})
 	}

@@ -6,7 +6,6 @@
 
 - 核心库 `libqmpc`
 - 命令行 `qmpc-mmkv-cli`
-- Win32 图形界面 `qmpc-mmkv-gui` （空壳）
 
 编译的目标平台：
 
@@ -45,7 +44,7 @@
 
 | 文档                       | 说明                                                      |
 | -------------------------- | --------------------------------------------------------- |
-| [编译](docs/build.md)      | 容器 / MinGW 交叉编译与产物位置                           |
+| [编译](docs/build.md)      | 容器 / macOS / MinGW 编译与产物位置                       |
 | [开发](docs/developing.md) | 系统依赖、uv 工具链与 prek 格式化 hooks                   |
-| [测试](docs/testing.md)    | 本机与 Wine 下的单元测试                                  |
+| [测试](docs/testing.md)    | 当前平台与 Wine 下的单元测试                              |
 | [CF12](docs/cf12.md)       | CommonFunction.dll ordinal 12 与 `qmpc_cf12_get_via_hwid` |

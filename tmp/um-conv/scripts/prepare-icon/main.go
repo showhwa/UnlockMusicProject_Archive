@@ -3,19 +3,13 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"git.um-react.app/um/um-conv/scripts/internal/iconstage"
 )
 
 func main() {
-	if err := prepareIcon(); err != nil {
+	if err := iconstage.Stage("."); err != nil {
 		fmt.Fprintf(os.Stderr, "prepare icon: %v\n", err)
 		os.Exit(1)
 	}
-}
-
-func prepareIcon() error {
-	icon, err := os.ReadFile("app/assets/icon.png")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile("build/appicon.png", icon, 0o666)
 }

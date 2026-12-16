@@ -15,7 +15,7 @@ RUN meson setup build-win --cross-file toolchains/mingw-w64.ini \
        -Dcommit="$COMMIT" \
     && meson compile -C build-win \
     && mkdir /out \
-    && cp build-win/qmpc-mmkv-cli/qmpc-mmkv-cli.exe build-win/qmpc-mmkv-gui/qmpc-mmkv-gui.exe /out/
+    && cp build-win/qmpc-mmkv-cli/qmpc-mmkv-cli.exe /out/
 
 FROM scratch AS artifacts
 COPY --from=build /out/ /

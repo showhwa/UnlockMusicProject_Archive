@@ -40,10 +40,10 @@ func Default() protocol.Settings {
 		EnableParallel:           true,
 		Parallel:                 0,
 		FFmpeg: protocol.FFmpegSettings{
-			Path:          "",
-			AACEncoder:    protocol.AACEncoderAuto,
-			AACFdkWithVBR: true,
-			OGGEncoder:    protocol.OGGEncoderAuto,
+			Path:       "",
+			AACEncoder: protocol.AACEncoderAuto,
+			AACWithVBR: true,
+			OGGEncoder: protocol.OGGEncoderAuto,
 		},
 	}
 }

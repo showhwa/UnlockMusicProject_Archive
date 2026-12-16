@@ -4,11 +4,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
+	"git.um-react.app/um/um-conv/app/probe"
 	"git.um-react.app/um/um-conv/app/protocol"
 	"git.um-react.app/um/um-conv/app/settingstore"
 )
@@ -367,6 +369,105 @@ func TestOpenConfigFile(t *testing.T) {
 		err := svc.OpenConfigFile()
 		if err == nil || !strings.Contains(err.Error(), "准备配置文件失败") {
 			t.Fatalf("got err = %v, want prepare config error", err)
+		}
+	})
+}
+
+func TestGetToolSearchDirsReportsExistence(t *testing.T) {
+	existing := t.TempDir()
+	missing := filepath.Join(existing, "missing")
+	file := filepath.Join(existing, "file")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svc := newTestService(t)
+	svc.searchDirs = func() probe.SearchDirs {
+		return probe.SearchDirs{
+			Extra: []string{existing, missing, file},
+			Path:  []string{"/usr/bin", "/bin"},
+		}
+	}
+
+	got := svc.GetToolSearchDirs()
+	want := protocol.ToolSearchDirs{
+		Extra: []protocol.ToolSearchDir{
+			{Path: existing, Exists: true},
+			{Path: missing, Exists: false},
+			{Path: file, Exists: false}, // a regular file is not a browsable directory
+		},
+		Path: []string{"/usr/bin", "/bin"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("GetToolSearchDirs() = %+v, want %+v", got, want)
+	}
+}
+
+func TestGetToolSearchDirsNeverReturnsNilSlices(t *testing.T) {
+	svc := newTestService(t)
+	svc.searchDirs = func() probe.SearchDirs { return probe.SearchDirs{} }
+	got := svc.GetToolSearchDirs()
+	if got.Extra == nil || got.Path == nil {
+		t.Fatalf("nil slices would become null in the frontend: %+v", got)
+	}
+}
+
+func TestOpenToolSearchDir(t *testing.T) {
+	existing := t.TempDir()
+	missing := filepath.Join(existing, "missing")
+	newSvc := func(opened *[]string) *SettingsService {
+		svc := newTestService(t)
+		svc.searchDirs = func() probe.SearchDirs {
+			return probe.SearchDirs{Extra: []string{existing, missing}, Path: []string{filepath.Dir(existing)}}
+		}
+		svc.openFile = func(p string) error {
+			*opened = append(*opened, p)
+			return nil
+		}
+		return svc
+	}
+
+	t.Run("opens a listed existing directory", func(t *testing.T) {
+		var opened []string
+		if err := newSvc(&opened).OpenToolSearchDir(existing); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(opened, []string{existing}) {
+			t.Fatalf("opened = %v, want [%s]", opened, existing)
+		}
+	})
+
+	t.Run("rejects a directory outside the search list", func(t *testing.T) {
+		var opened []string
+		err := newSvc(&opened).OpenToolSearchDir(t.TempDir())
+		if err == nil || !strings.Contains(err.Error(), "不是外部工具的查找目录") {
+			t.Fatalf("err = %v, want not-in-list error", err)
+		}
+		if err := newSvc(&opened).OpenToolSearchDir(""); err == nil {
+			t.Fatal("empty path must be rejected")
+		}
+		if len(opened) != 0 {
+			t.Fatalf("openFile called: %v", opened)
+		}
+	})
+
+	t.Run("rejects a listed directory that does not exist", func(t *testing.T) {
+		var opened []string
+		err := newSvc(&opened).OpenToolSearchDir(missing)
+		if err == nil || !strings.Contains(err.Error(), "目录不存在") {
+			t.Fatalf("err = %v, want missing-directory error", err)
+		}
+		if len(opened) != 0 {
+			t.Fatalf("openFile called: %v", opened)
+		}
+	})
+
+	t.Run("wraps open failures", func(t *testing.T) {
+		var opened []string
+		svc := newSvc(&opened)
+		svc.openFile = func(string) error { return errors.New("boom") }
+		err := svc.OpenToolSearchDir(existing)
+		if err == nil || !strings.Contains(err.Error(), "无法打开目录") {
+			t.Fatalf("err = %v, want open error", err)
 		}
 	})
 }

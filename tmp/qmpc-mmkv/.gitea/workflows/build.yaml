@@ -5,75 +5,90 @@ on:
   pull_request:
 
 jobs:
-  build-win32:
+  build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: win64
+            archive_ext: zip
+          - target: darwin
+            archive_ext: tar.gz
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Build
+        shell: bash
+        env:
+          DOCKER_BUILDKIT: "0"
+          DOCKERFILE: "containers/${{ matrix.target }}.Dockerfile"
+          STABLE_TAG: "qmpc-mmkv-cli-${{ matrix.target }}"
         run: |
-          ./.gitea/scripts/buildx_build.py \
-            --build-arg COMMIT="${GITHUB_SHA::7}" \
-            --output type=local,dest=dist .
+          set -euo pipefail
+          BUILD_TAG="${STABLE_TAG}-${GITHUB_RUN_ID}"
+          CID=""
+          cleanup() {
+            if [ -n "${CID}" ]; then
+              docker rm -f "${CID}" >/dev/null 2>&1 || true
+            fi
+            docker rmi "${BUILD_TAG}" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker build \
+            -f "${DOCKERFILE}" \
+            --target build \
+            -t "${BUILD_TAG}" \
+            --build-arg "COMMIT=${GITHUB_SHA::7}" \
+            .
+          CID="$(docker create "${BUILD_TAG}" | tail -n 1)"
+          mkdir -p dist/out
+          docker cp "${CID}:/out/." dist/out
+          docker tag "${BUILD_TAG}" "${STABLE_TAG}"
 
       - name: Package
-        run: |
-          mkdir -p dist/qmpc-mmkv-cli
-          cp dist/qmpc-mmkv-cli.exe LICENSE.txt credits.txt dist/qmpc-mmkv-cli/
-
-          # Build archive
-          GIT_COMMIT_TIMESTAMP="$(git show -s --format=%ct "$GITHUB_SHA")"
-          pushd dist/qmpc-mmkv-cli/
-          find . -mindepth 1 -exec touch -h -d "@$GIT_COMMIT_TIMESTAMP" {} +
-          find . -mindepth 1 | sort | zip -9Xoy -@ "../qmpc-mmkv-cli-win32.zip"
-          popd
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: qmpc-mmkv-cli-win32.zip
-          path: dist/qmpc-mmkv-cli-win32.zip
-          archive: false
-
-  build-darwin:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Build
-        run: |
-          ./.gitea/scripts/buildx_build.py \
-            -f Dockerfile.macos \
-            --build-arg COMMIT="${GITHUB_SHA::7}" \
-            --output type=local,dest=dist/macos .
-
-      - name: Package
-        emv:
+        env:
           TZ: UTC
           LANG: C
           LC_ALL: C
+          TARGET: ${{ matrix.target }}
+          ARCHIVE_EXT: ${{ matrix.archive_ext }}
         run: |
-          mkdir -p dist/qmpc-mmkv-cli-darwin
-          cp dist/macos/qmpc-mmkv-cli-darwin LICENSE.txt credits.txt dist/qmpc-mmkv-cli-darwin/
+          ARCHIVE_NAME="qmpc-mmkv-cli-${TARGET}.${ARCHIVE_EXT}"
+          STAGE_DIR="dist/pkg"
+          mkdir -p "${STAGE_DIR}"
+          cp "dist/out/qmpc-mmkv-cli"* LICENSE.txt credits.txt "${STAGE_DIR}/"
 
           # Build archive
           GIT_COMMIT_TIMESTAMP="$(git show -s --format=%ct "$GITHUB_SHA")"
-          pushd dist/qmpc-mmkv-cli-darwin/
-          tar --sort=name \
-            --mtime="@${GIT_COMMIT_TIMESTAMP}" \
-            --owner=0 --group=0 --numeric-owner \
-            -cf - * \
-            | gzip -n \
-            > ../qmpc-mmkv-cli-darwin.tar.gz
+          pushd "${STAGE_DIR}"
+          case "${ARCHIVE_EXT}" in
+            zip)
+              find . -mindepth 1 -exec touch -h -d "@${GIT_COMMIT_TIMESTAMP}" {} +
+              find . -mindepth 1 | sort | zip -9Xoy -@ "../${ARCHIVE_NAME}"
+              ;;
+            tar.gz)
+              tar --sort=name \
+                --mtime="@${GIT_COMMIT_TIMESTAMP}" \
+                --owner=0 --group=0 --numeric-owner \
+                -cf - * \
+                | gzip -n \
+                > "../${ARCHIVE_NAME}"
+              ;;
+            *)
+              echo "Unsupported archive extension: ${ARCHIVE_EXT}" >&2
+              exit 1
+              ;;
+          esac
           popd
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: qmpc-mmkv-cli-darwin.tar.gz
-          path: dist/qmpc-mmkv-cli-darwin.tar.gz
+          name: qmpc-mmkv-cli-${{ matrix.target }}.${{ matrix.archive_ext }}
+          path: dist/qmpc-mmkv-cli-${{ matrix.target }}.${{ matrix.archive_ext }}
           archive: false
 
   test:
@@ -83,10 +98,31 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Docker test
+        shell: bash
+        env:
+          DOCKER_BUILDKIT: "0"
+          STABLE_TAG: qmpc-mmkv-test
         run: |
-          ./.gitea/scripts/buildx_build.py \
-            -f Dockerfile.test \
-            --output type=local,dest=dist/test-reports .
+          set -euo pipefail
+          BUILD_TAG="${STABLE_TAG}-${GITHUB_RUN_ID}"
+          CID=""
+          cleanup() {
+            if [ -n "${CID}" ]; then
+              docker rm -f "${CID}" >/dev/null 2>&1 || true
+            fi
+            docker rmi "${BUILD_TAG}" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker build \
+            -f containers/test.Dockerfile \
+            --target test \
+            -t "${BUILD_TAG}" \
+            .
+          CID="$(docker create "${BUILD_TAG}" | tail -n 1)"
+          mkdir -p dist/test-reports
+          docker cp "${CID}:/out/." dist/test-reports
+          docker tag "${BUILD_TAG}" "${STABLE_TAG}"
 
       - name: Coverage summary
         run: |
@@ -108,7 +144,7 @@ jobs:
           path: dist/test-reports/
 
   release:
-    needs: [build-win32, build-darwin]
+    needs: [build]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:

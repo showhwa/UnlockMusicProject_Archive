@@ -9,12 +9,14 @@ type AACEncoder string
 
 const (
 	AACEncoderAuto AACEncoder = "auto"
-	AACEncoderFDK  AACEncoder = "libfdk_aac"
-	AACEncoderAAC  AACEncoder = "aac"
+	// 苹果编码器，效果最好，仅限 macOS 使用
+	AACEncoderAT  AACEncoder = "aac_at"
+	AACEncoderFDK AACEncoder = "libfdk_aac"
+	AACEncoderAAC AACEncoder = "aac"
 )
 
 func (a AACEncoder) IsSet() bool {
-	return a == AACEncoderFDK || a == AACEncoderAAC
+	return a == AACEncoderAT || a == AACEncoderFDK || a == AACEncoderAAC
 }
 
 // IsValid reports whether a is auto or a supported AAC encoder.
@@ -44,8 +46,8 @@ type FFmpegSettings struct {
 	Path string `json:"path" toml:"path"`
 
 	AACEncoder AACEncoder `json:"aacEncoder" toml:"aac_encoder"`
-	// FDK use VBR for AAC encoded with `libfdk_aac`.
-	AACFdkWithVBR bool `json:"aacFdkWithVBR" toml:"aac_fdk_with_vbr"`
+	// AACWithVBR enables VBR when encoding AAC with `libfdk_aac` or `aac_at`.
+	AACWithVBR bool `json:"aacWithVBR" toml:"aac_with_vbr"`
 
 	OGGEncoder OGGEncoder `json:"oggEncoder" toml:"ogg_encoder"`
 }

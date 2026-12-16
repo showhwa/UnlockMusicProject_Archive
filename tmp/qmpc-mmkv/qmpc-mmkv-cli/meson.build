@@ -43,3 +43,7 @@ cli = executable(
     gnu_symbol_visibility: 'hidden',
     install: true,
 )
+
+if get_option('default_library') == 'static'
+    subdir('tests')
+endif

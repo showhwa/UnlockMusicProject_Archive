@@ -5,6 +5,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'ffmpeg', label: '编码' },
   { id: 'decrypt', label: '解锁' },
   { id: 'advanced', label: '高级' },
+  { id: 'help', label: '帮助' },
   { id: 'about', label: '关于' },
 ] as const;
 
@@ -50,6 +51,11 @@ export const AAC_ENCODERS = [
     value: AACEncoder.AACEncoderAuto,
     text: '自动选择',
     hint: '不确定用哪个时选此项',
+  },
+  {
+    value: AACEncoder.AACEncoderAT,
+    text: AACEncoder.AACEncoderAT,
+    hint: '苹果编码器，效果最好，仅限 macOS 使用',
   },
   {
     value: AACEncoder.AACEncoderFDK,

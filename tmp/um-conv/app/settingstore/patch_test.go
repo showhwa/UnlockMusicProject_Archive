@@ -19,10 +19,10 @@ func sampleSettings() protocol.Settings {
 			QmpcMmkvCli: "qmpc-mmkv-cli.exe",
 		},
 		FFmpeg: protocol.FFmpegSettings{
-			Path:          "",
-			AACEncoder:    protocol.AACEncoderAuto,
-			AACFdkWithVBR: false,
-			OGGEncoder:    protocol.OGGEncoderAuto,
+			Path:       "",
+			AACEncoder: protocol.AACEncoderAuto,
+			AACWithVBR: false,
+			OGGEncoder: protocol.OGGEncoderAuto,
 		},
 	}
 }
@@ -64,6 +64,7 @@ func TestMergeSettingsPatch_NestedFFmpeg(t *testing.T) {
 	next, err := mergeSettingsPatch(current, map[string]any{
 		"ffmpeg": map[string]any{
 			"aacEncoder": "aac",
+			"aacWithVBR": true,
 		},
 	}, testFormatIDs())
 	if err != nil {
@@ -71,6 +72,9 @@ func TestMergeSettingsPatch_NestedFFmpeg(t *testing.T) {
 	}
 	if next.FFmpeg.AACEncoder != protocol.AACEncoderAAC {
 		t.Fatalf("aacEncoder=%q", next.FFmpeg.AACEncoder)
+	}
+	if !next.FFmpeg.AACWithVBR {
+		t.Fatal("expected aacWithVBR=true")
 	}
 	if next.FFmpeg.OGGEncoder != protocol.OGGEncoderAuto {
 		t.Fatalf("oggEncoder should be unchanged, got %q", next.FFmpeg.OGGEncoder)

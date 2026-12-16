@@ -72,7 +72,7 @@ func TestGetExtraConvertArgs(t *testing.T) {
 			name: "m4a libfdk_aac vbr high",
 			settings: protocol.Settings{
 				AudioQuality: protocol.AudioQualityHigh,
-				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderFDK, AACFdkWithVBR: true},
+				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderFDK, AACWithVBR: true},
 			},
 			format:   protocol.FormatM4A,
 			encoders: []string{"libfdk_aac"},
@@ -82,7 +82,7 @@ func TestGetExtraConvertArgs(t *testing.T) {
 			name: "m4a libfdk_aac vbr low",
 			settings: protocol.Settings{
 				AudioQuality: protocol.AudioQualityLow,
-				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderFDK, AACFdkWithVBR: true},
+				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderFDK, AACWithVBR: true},
 			},
 			format:   protocol.FormatM4A,
 			encoders: []string{"libfdk_aac"},
@@ -99,14 +99,64 @@ func TestGetExtraConvertArgs(t *testing.T) {
 			want:     cat([]string{"-c:a", "libfdk_aac", "-movflags", "+faststart"}, copyCover, []string{"-b:a", "192k"}),
 		},
 		{
+			name: "m4a aac_at vbr high",
+			settings: protocol.Settings{
+				AudioQuality: protocol.AudioQualityHigh,
+				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderAT, AACWithVBR: true},
+			},
+			format:   protocol.FormatM4A,
+			encoders: []string{"aac_at"},
+			want:     cat([]string{"-c:a", "aac_at", "-movflags", "+faststart"}, copyCover, []string{"-aac_at_mode", "vbr", "-q:a", "1"}),
+		},
+		{
+			name: "m4a aac_at vbr medium",
+			settings: protocol.Settings{
+				AudioQuality: protocol.AudioQualityMedium,
+				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderAT, AACWithVBR: true},
+			},
+			format:   protocol.FormatM4A,
+			encoders: []string{"aac_at"},
+			want:     cat([]string{"-c:a", "aac_at", "-movflags", "+faststart"}, copyCover, []string{"-aac_at_mode", "vbr", "-q:a", "3"}),
+		},
+		{
+			name: "m4a aac_at vbr low",
+			settings: protocol.Settings{
+				AudioQuality: protocol.AudioQualityLow,
+				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderAT, AACWithVBR: true},
+			},
+			format:   protocol.FormatM4A,
+			encoders: []string{"aac_at"},
+			want:     cat([]string{"-c:a", "aac_at", "-movflags", "+faststart"}, copyCover, []string{"-aac_at_mode", "vbr", "-q:a", "6"}),
+		},
+		{
+			name: "m4a aac_at cbr medium",
+			settings: protocol.Settings{
+				AudioQuality: protocol.AudioQualityMedium,
+				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderAT},
+			},
+			format:   protocol.FormatM4A,
+			encoders: []string{"aac_at"},
+			want:     cat([]string{"-c:a", "aac_at", "-movflags", "+faststart"}, copyCover, []string{"-b:a", "192k"}),
+		},
+		{
 			name: "m4a aac ignores vbr flag",
 			settings: protocol.Settings{
 				AudioQuality: protocol.AudioQualityHigh,
-				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderAAC, AACFdkWithVBR: true},
+				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderAAC, AACWithVBR: true},
 			},
 			format:   protocol.FormatM4A,
 			encoders: []string{"aac"},
 			want:     cat([]string{"-c:a", "aac", "-movflags", "+faststart"}, copyCover, []string{"-b:a", "256k"}),
+		},
+		{
+			name: "m4a auto prefers aac_at",
+			settings: protocol.Settings{
+				AudioQuality: protocol.AudioQualityMedium,
+				FFmpeg:       protocol.FFmpegSettings{AACEncoder: protocol.AACEncoderAuto, AACWithVBR: true},
+			},
+			format:   protocol.FormatM4A,
+			encoders: []string{"aac", "libfdk_aac", "aac_at"},
+			want:     cat([]string{"-c:a", "aac_at", "-movflags", "+faststart"}, copyCover, []string{"-aac_at_mode", "vbr", "-q:a", "3"}),
 		},
 		{
 			name: "m4a auto prefers libfdk_aac",

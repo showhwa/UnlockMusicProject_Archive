@@ -10,7 +10,7 @@ import (
 var assets embed.FS
 
 // AppVersion and AppCommit are injected with -ldflags.
-// Both just build-prod-win32 and CI compute AppVersion via
+// Both scripts/build-prod (just build-prod-win64 / build-prod-darwin) and CI compute AppVersion via
 // `git describe --tags --always --dirty` and AppCommit via the short HEAD hash.
 // Outside a git repository, and for just dev / just build, the defaults below stay.
 var (

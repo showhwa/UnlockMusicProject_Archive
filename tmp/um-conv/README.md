@@ -24,7 +24,15 @@
 
 ## 外部工具
 
-在可执行程序目录下建立 `bin` 目录并将二进制文件放入即可。程序会优先使用该目录下的可执行文件，其次回退到系统 `$PATH` 中的可执行文件。
+将二进制文件放入下列目录即可，程序会按顺序查找，最后再回退到系统 `$PATH` 中的可执行文件：
+
+| 平台 | 查找目录（按顺序） |
+| --- | --- |
+| Windows | 程序所在目录的 `bin`、`%APPDATA%\um-conv\bin` |
+| Linux | 程序所在目录的 `bin`、`~/.config/um-conv/bin`（遵循 `XDG_CONFIG_HOME`） |
+| macOS | 从 `.app` 启动时为 `xxx.app/Contents/Helpers`（否则为程序所在目录的 `bin`）、`~/Library/Application Support/um-conv/bin`、Homebrew 与 MacPorts 的默认目录（`/opt/homebrew/bin`、`/usr/local/bin`、`/opt/local/bin`，已在 `$PATH` 中的不重复） |
+
+实际使用的目录列表可在「更多设置 → 帮助 → 外部工具」中查看并直接打开。
 
 - `ffmpeg`：用于音频转码、媒体信息读取以及「只解锁」模式下的格式识别。推荐下载 [Jellyfin 编译的 ffmpeg 副本](https://github.com/jellyfin/jellyfin-ffmpeg/releases/latest)。
 - `um_cli_rs`：解密加密音乐文件时必需，可从 [lib_um_crypto_rust 发布页](https://git.um-react.app/um/lib_um_crypto_rust/releases/) 获取。

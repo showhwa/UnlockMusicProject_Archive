@@ -10,14 +10,20 @@ func TestValidateSettings(t *testing.T) {
 		ExistingOutputMode: ExistingOutputSkip,
 		AudioQuality:       AudioQualityHigh,
 		FFmpeg: FFmpegSettings{
-			AACEncoder:    AACEncoderAuto,
-			AACFdkWithVBR: false,
-			OGGEncoder:    OGGEncoderAuto,
+			AACEncoder: AACEncoderAuto,
+			AACWithVBR: false,
+			OGGEncoder: OGGEncoderAuto,
 		},
 	}
 
 	if err := ValidateSettings(base, known); err != nil {
 		t.Fatalf("valid settings: %v", err)
+	}
+
+	okAT := base
+	okAT.FFmpeg.AACEncoder = AACEncoderAT
+	if err := ValidateSettings(okAT, known); err != nil {
+		t.Fatalf("valid aac_at settings: %v", err)
 	}
 
 	bad := base
@@ -59,9 +65,9 @@ func TestRepairSettings_PerField(t *testing.T) {
 		ExistingOutputMode: ExistingOutputSkip,
 		AudioQuality:       AudioQualityHigh,
 		FFmpeg: FFmpegSettings{
-			AACEncoder:    AACEncoderAuto,
-			AACFdkWithVBR: false,
-			OGGEncoder:    OGGEncoderAuto,
+			AACEncoder: AACEncoderAuto,
+			AACWithVBR: false,
+			OGGEncoder: OGGEncoderAuto,
 		},
 	}
 	s := defaults
@@ -71,7 +77,7 @@ func TestRepairSettings_PerField(t *testing.T) {
 	s.AudioQuality = 9
 	s.DeleteSourceAfterConvert = true
 	s.FFmpeg.AACEncoder = "x"
-	s.FFmpeg.AACFdkWithVBR = true
+	s.FFmpeg.AACWithVBR = true
 	s.FFmpeg.OGGEncoder = OGGEncoderOpus
 
 	RepairSettings(&s, defaults, known)
@@ -94,8 +100,8 @@ func TestRepairSettings_PerField(t *testing.T) {
 	if s.FFmpeg.AACEncoder != AACEncoderAuto {
 		t.Fatalf("aacEncoder=%q", s.FFmpeg.AACEncoder)
 	}
-	if !s.FFmpeg.AACFdkWithVBR {
-		t.Fatal("aacFdkWithVBR should be kept")
+	if !s.FFmpeg.AACWithVBR {
+		t.Fatal("aacWithVBR should be kept")
 	}
 	if s.FFmpeg.OGGEncoder != OGGEncoderOpus {
 		t.Fatalf("oggEncoder=%q", s.FFmpeg.OGGEncoder)
