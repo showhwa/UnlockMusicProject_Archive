@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
+	_ "embed"
 	"flag"
 	"fmt"
+	"html/template"
 	"io"
 	"os"
 	"os/exec"
@@ -11,6 +14,7 @@ import (
 	"strings"
 
 	"git.um-react.app/um/um-conv/scripts/internal/iconstage"
+	"git.um-react.app/um/um-conv/scripts/internal/product"
 )
 
 const (
@@ -289,6 +293,20 @@ func buildWindows(root, outDir, arch, version, commit string, tEnv []string) err
 		}
 	}
 
+	tmpDir, err := os.MkdirTemp("", "um-conv-windows-prod-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmpDir)
+	manifest := filepath.Join(tmpDir, "wails.exe.manifest")
+	info := filepath.Join(tmpDir, "info.json")
+	if err := writeWindowsInfo(infoPath, info, version); err != nil {
+		return err
+	}
+	if err := writeResourceXML(manifestPath, manifest, xmlField{manifestVersion, numericVersion(version) + ".0"}); err != nil {
+		return err
+	}
+
 	sysoName := fmt.Sprintf("wails_windows_%s.syso", arch)
 	sysoPath := filepath.Join(root, sysoName)
 	if err := os.Remove(sysoPath); err != nil && !os.IsNotExist(err) {
@@ -302,8 +320,8 @@ func buildWindows(root, outDir, arch, version, commit string, tEnv []string) err
 	if err := runCmd(root, tEnv, "wails3", sysoArgs(
 		arch,
 		filepath.ToSlash(filepath.Join("app", "assets", "icon.ico")),
-		filepath.ToSlash(filepath.Join("build", "windows", "wails.exe.manifest")),
-		filepath.ToSlash(filepath.Join("build", "windows", "info.json")),
+		manifest,
+		info,
 		sysoName,
 	)...); err != nil {
 		return fmt.Errorf("wails3 generate syso: %w", err)
@@ -355,7 +373,7 @@ func buildDarwin(root, outDir, arch, version, commit string, tEnv []string) erro
 	if err := os.RemoveAll(appDir); err != nil {
 		return fmt.Errorf("清理旧 .app 失败: %w", err)
 	}
-	if err := assembleAppBundle(root, appDir, binOut); err != nil {
+	if err := assembleAppBundle(root, appDir, binOut, version); err != nil {
 		return fmt.Errorf("组装 .app 失败: %w", err)
 	}
 
@@ -483,7 +501,12 @@ func signArgs(appDir string) []string {
 	}
 }
 
-func assembleAppBundle(root, appDir, binPath string) error {
+//go:embed Credits.html
+var creditsHTML string
+
+var creditsTemplate = template.Must(template.New("Credits.html").Parse(creditsHTML))
+
+func assembleAppBundle(root, appDir, binPath, version string) error {
 	contentsDir := filepath.Join(appDir, "Contents")
 	macOSDir := filepath.Join(contentsDir, "MacOS")
 	resDir := filepath.Join(contentsDir, "Resources")
@@ -496,7 +519,20 @@ func assembleAppBundle(root, appDir, binPath string) error {
 	if err := copyFile(binPath, filepath.Join(macOSDir, binaryName), 0o755); err != nil {
 		return err
 	}
-	if err := copyFile(filepath.Join(root, "build", "darwin", "Info.plist"), filepath.Join(contentsDir, "Info.plist"), 0o644); err != nil {
+	number := numericVersion(version)
+	if err := writeResourceXML(filepath.Join(root, "build", "darwin", "Info.plist"), filepath.Join(contentsDir, "Info.plist"),
+		xmlField{bundleVersion, number},
+		xmlField{shortVersion, number},
+		xmlField{bundleCopyright, product.Copyright},
+	); err != nil {
+		return err
+	}
+	// AppKit loads Credits.html in the standard About panel.
+	var credits bytes.Buffer
+	if err := creditsTemplate.Execute(&credits, product.Project); err != nil {
+		return fmt.Errorf("render Credits.html: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(resDir, "Credits.html"), credits.Bytes(), 0644); err != nil {
 		return err
 	}
 	if err := copyFile(filepath.Join(root, "build", "darwin", "icons.icns"), filepath.Join(resDir, "icons.icns"), 0o644); err != nil {

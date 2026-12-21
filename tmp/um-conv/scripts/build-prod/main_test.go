@@ -215,13 +215,16 @@ func TestNeedsBootstrap(t *testing.T) {
 }
 
 func TestAssembleAppBundle(t *testing.T) {
+	const testPlist = `<key>CFBundleVersion</key><string>0.1.0</string>
+ <key>CFBundleShortVersionString</key><string>0.1.0</string>
+ <key>NSHumanReadableCopyright</key><string>(c) 2026</string>`
 	root := t.TempDir()
 	darwinDir := filepath.Join(root, "build", "darwin")
 	lprojDir := filepath.Join(darwinDir, "zh-Hans.lproj")
 	if err := os.MkdirAll(lprojDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(darwinDir, "Info.plist"), []byte("<plist/>"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(darwinDir, "Info.plist"), []byte(testPlist), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(darwinDir, "icons.icns"), []byte("icns"), 0o644); err != nil {
@@ -240,8 +243,16 @@ func TestAssembleAppBundle(t *testing.T) {
 	}
 
 	appDir := filepath.Join(t.TempDir(), appBundleName)
-	if err := assembleAppBundle(root, appDir, binSrc); err != nil {
+	if err := assembleAppBundle(root, appDir, binSrc, "v1.2.3-alpha-2-gabcdef&test"); err != nil {
 		t.Fatalf("assembleAppBundle failed: %v", err)
+	}
+
+	credits, err := os.ReadFile(filepath.Join(appDir, "Contents", "Resources", "Credits.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(credits, []byte("1.2.3")) || !bytes.Contains(credits, []byte(`href="https://git.um-react.app/um/um-conv"`)) {
+		t.Fatalf("unexpected credits: %s", credits)
 	}
 
 	binInfo, err := os.Stat(filepath.Join(appDir, "Contents", "MacOS", binaryName))
@@ -256,7 +267,7 @@ func TestAssembleAppBundle(t *testing.T) {
 		rel  string
 		want string
 	}{
-		{filepath.Join("Contents", "Info.plist"), "<plist/>"},
+		{filepath.Join("Contents", "Info.plist"), strings.NewReplacer("0.1.0", "1.2.3", "(c) 2026", "© 2026 UM 开发团队").Replace(testPlist)},
 		{filepath.Join("Contents", "Resources", "icons.icns"), "icns"},
 		{filepath.Join("Contents", "Resources", "Assets.car"), "car"},
 		{filepath.Join("Contents", "Resources", "zh-Hans.lproj", "InfoPlist.strings"), "strings"},
@@ -462,5 +473,58 @@ func TestCheckFrontendDist(t *testing.T) {
 	}
 	if err := checkFrontendDist(root); err != nil {
 		t.Fatalf("checkFrontendDist: %v", err)
+	}
+}
+
+func TestWindowsVersionResources(t *testing.T) {
+	dir := t.TempDir()
+	version := "v1.2.3-alpha-2-gabcdef-dirty"
+	src, dst := filepath.Join(dir, "template"), filepath.Join(dir, "output")
+	template := `{"fixed":{"file_version":"0.1.0","product_version":"0.1.0"},"info":{"0409":{"ProductName":"Example","CompanyName":"um-conv","FileDescription":"音视频转换器最小示例","LegalCopyright":"(c) 2026","Comments":"Wails v3 + React + ffmpeg"},"0804":{"ProductName":"音视频转换器"}}}`
+	if err := os.WriteFile(src, []byte(template), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeWindowsInfo(src, dst, version); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(data, []byte("最小示例")) || bytes.Contains(data, []byte("Wails v3")) {
+		t.Fatalf("stale Windows metadata: %s", data)
+	}
+	for _, want := range []string{
+		`"file_version":"1.2.3.0"`, `"product_version":"1.2.3.0"`,
+		`"FileVersion":"1.2.3-alpha-2-gabcdef-dirty"`, `"ProductVersion":"1.2.3-alpha-2-gabcdef-dirty"`,
+		`"ProductName":"Example"`, `"ProductName":"um-conv"`,
+		`"CompanyName":"UM 开发团队"`, `"FileDescription":"音乐解锁 - 音频转换器"`,
+		`"LegalCopyright":"© 2026 UM 开发团队"`, `"Comments":"https://git.um-react.app/um/um-conv"`,
+	} {
+		if !bytes.Contains(data, []byte(want)) {
+			t.Fatalf("missing %s in %s", want, data)
+		}
+	}
+	manifest := `<assemblyIdentity type="win32" version="0.1.0"/>`
+	if err := os.WriteFile(src, []byte(manifest), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeResourceXML(src, dst, xmlField{manifestVersion, numericVersion(version) + ".0"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != strings.ReplaceAll(manifest, "0.1.0", "1.2.3.0") {
+		t.Fatalf("unexpected manifest: %s", data)
+	}
+}
+
+func TestNumericVersion(t *testing.T) {
+	for input, want := range map[string]string{"v1.2.3": "1.2.3", "1.2.3-alpha": "1.2.3", "abcdef-dirty": "0.0.0", "v1.2.65536": "0.0.0"} {
+		if got := numericVersion(input); got != want {
+			t.Errorf("numericVersion(%q) = %q, want %q", input, got, want)
+		}
 	}
 }

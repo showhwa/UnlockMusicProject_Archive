@@ -64,6 +64,8 @@ func Run(version, commit string, assets *embed.FS) {
 		},
 	})
 
+	configureAboutMenu(app, version)
+
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            fmt.Sprintf("音乐解锁 - 音频转换器 %s (%s)", version, commit),
 		Width:            880,

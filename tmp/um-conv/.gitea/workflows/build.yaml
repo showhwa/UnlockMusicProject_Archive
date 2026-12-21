@@ -162,10 +162,10 @@ jobs:
             go run ./scripts/build-prod -skip-frontend -os=windows -arch="${GOARCH_TARGET}" -o dist
             test -f dist/um-conv.exe
           else
-            go run ./scripts/build-prod -skip-frontend -os=darwin -arch="${GOARCH_TARGET}" -o dist/um-conv-darwin-universal2
-            test -f dist/um-conv-darwin-universal2/um-conv.app/Contents/MacOS/um-conv
-            test -x dist/um-conv-darwin-universal2/um-conv.app/Contents/MacOS/um-conv
-            test -f dist/um-conv-darwin-universal2/使用说明.txt
+            go run ./scripts/build-prod -skip-frontend -os=darwin -arch="${GOARCH_TARGET}" -o dist
+            test -f dist/um-conv.app/Contents/MacOS/um-conv
+            test -x dist/um-conv.app/Contents/MacOS/um-conv
+            test -f dist/使用说明.txt
           fi
 
       - name: Package
@@ -185,19 +185,21 @@ jobs:
             chmod 0755 dist/um-conv.exe
           fi
           pushd dist/
-          find . -mindepth 1 -exec touch -h -d "@${GIT_COMMIT_TIMESTAMP}" {} +
+          find . -exec touch -h -d "@${GIT_COMMIT_TIMESTAMP}" {} +
           if [ "${GOOS_TARGET}" = "windows" ]; then
-            find . -mindepth 1 | sort | zip -9Xoy -@ "../${ARTIFACT}"
+            find . -mindepth 1 -printf '%P\n' | sort | zip -9Xoy -@ "../${ARTIFACT}"
           else
-            tar \
+            find . -mindepth 1 -printf '%P\0' | sort -z | tar \
               --format=posix \
-              --sort=name \
               --mtime="@${GIT_COMMIT_TIMESTAMP}" \
               --owner=0 \
               --group=0 \
               --numeric-owner \
               --pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime \
-              -cf - um-conv-darwin-universal2 \
+              --no-recursion \
+              --null \
+              -T - \
+              -cf - \
               | gzip -9n > "../${ARTIFACT}"
           fi
           popd

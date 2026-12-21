@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"git.um-react.app/um/um-conv/scripts/internal/iconstage"
+	"git.um-react.app/um/um-conv/scripts/internal/product"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -33,12 +34,12 @@ func readBuildConfig(path string) BuildConfig {
 		Name:               "um-conv",
 		BinaryName:         "um-conv",
 		Dir:                "build",
-		ProductName:        "音视频转换器",
-		ProductCompany:     "um-conv",
+		ProductName:        product.Name,
+		ProductCompany:     product.Company,
 		ProductIdentifier:  "com.um.conv",
-		ProductDescription: "音视频转换器最小示例",
-		ProductCopyright:   "(c) 2026",
-		ProductComments:    "Wails v3 + React + ffmpeg",
+		ProductDescription: product.Description,
+		ProductCopyright:   product.Copyright,
+		ProductComments:    product.URL,
 		ProductVersion:     "0.1.0",
 	}
 	content, err := os.ReadFile(path)

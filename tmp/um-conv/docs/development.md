@@ -149,6 +149,8 @@ CI（[`.gitea/workflows/build.yaml`](../.gitea/workflows/build.yaml)）分为两
 - 工作区相对 HEAD 有已跟踪文件改动时，版本追加 `-dirty` 后缀（例如 `v1.0.0-dirty`），提交号仍是短哈希。未跟踪文件不算 dirty。
 - 不是 git 仓库或找不到 git 时，回退写入 `v0.0.0` 与 `custom`。
 
+生产构建会同步系统版本信息。例如，`v1.2.3-alpha` 对应 macOS 的 `1.2.3` 和 Windows 的四段数字版本 `1.2.3.0`，Windows 文件和产品版本的文本字段保留 `1.2.3-alpha`。无法提取三段数字时，数字版本回退到全零。
+
 `just dev` 与 `just build` 不查 git，沿用 [`main.go`](../main.go) 里的默认值 `v0.0.0` / `custom`。自定义 Go 构建仍可通过 `-ldflags` 覆盖：
 
 - `-X main.AppVersion=<version>`
